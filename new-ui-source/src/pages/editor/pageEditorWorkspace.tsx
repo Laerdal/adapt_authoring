@@ -14153,7 +14153,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                       label="Percent in view"
                                       hint="Percentage (0-100) of a message that must be in view before it animates in."
                                       type="number"
-                                      value={String(asNumberOrEmpty(talkAnimation._percentInView ?? 30))}
+                                      value={String(asNumberOrEmpty(talkAnimation._percentInView ?? 33))}
                                       onChange={(value) => {
                                         const parsed = parseNumberishInput(value);
                                         updateComponentBehaviourProperty(page.id, article.id, block.id, component.id, "_animation._percentInView", parsed === "" ? "" : Math.min(100, Math.max(0, parsed)));
