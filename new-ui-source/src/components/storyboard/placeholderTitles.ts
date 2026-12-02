@@ -51,10 +51,18 @@ export function isDefaultSchemaTitle(text: string | undefined | null): boolean {
   return !t || DEFAULT_SCHEMA_TITLES.has(t);
 }
 
-// Resolve the display label for a backend content node, treating schema
-// defaults as "untitled" so they never surface in the storyboard document.
+// The new UI's own saved structure defaults. These are real, persisted titles
+// the author sees in Course Structure, the Editor and Preview, so the
+// Storyboard shows them too instead of blanking them to "Untitled".
+const SAVED_STRUCTURE_TITLES = new Set([NEW_TOPIC_TITLE, NEW_SECTION_TITLE, NEW_CONTENT_GROUP_TITLE]);
+
+// Resolve the display label for a backend content node. Backend schema
+// defaults (e.g. "New Article Title") are treated as "untitled" so they never
+// surface in the storyboard document; the saved structure defaults above are
+// kept so the Storyboard matches the rest of the app from the start.
 export const storyboardLabel = (n: { displayTitle?: string; title?: string }): string => {
   const t = (n.displayTitle || n.title || '').trim();
+  if (SAVED_STRUCTURE_TITLES.has(t)) return t;
   return DEFAULT_SCHEMA_TITLES.has(t) ? '' : t;
 };
 
