@@ -2422,14 +2422,6 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
       </div>
       <div className="flex-1 overflow-y-auto min-h-0">
       <div className="w-full px-6 py-6">
-      <div className="flex items-start justify-between mb-6">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--life-base-black)]">
-            Select Theme <span className="text-[var(--life-critical-500)]">*</span>
-          </h2>
-          <p className="text-sm text-[var(--life-neutral-300)] mt-0.5"> Changing the theme options will replace any unsaved selections you've made in the form below; make sure there's nothing you want to keep! </p>
-        </div>
-      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {THEMES.map((theme) => {
