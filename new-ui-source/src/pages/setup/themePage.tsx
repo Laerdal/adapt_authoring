@@ -2127,7 +2127,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
                         Choose one option then select Submit.
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        {[{ label: 'Selected', color: secondaryColor }, { label: 'Correct', color: secondaryColor }, { label: 'Incorrect', color: secondaryColor }].map((opt) => (
+                        {[ { label: 'Correct', color: secondaryColor }, { label: 'Incorrect', color: secondaryColor }].map((opt) => (
                           <div
                             key={opt.label}
                             style={{
