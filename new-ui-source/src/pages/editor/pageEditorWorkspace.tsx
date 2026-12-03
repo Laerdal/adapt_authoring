@@ -12303,7 +12303,7 @@ export default function CourseEditor({
     action();
   }
 
-  function openSetupPanel(panel?: "storyboarding" | "publish") {
+  function openSetupPanel(panel?: "storyboarding" | "publish" | "publish-knowledge-hub") {
     if (!courseId || courseId === "new-course") return;
     const suffix = panel ? `?panel=${panel}` : "";
     runWithEditorExitGuard(() => navigate(`/course/${courseId}/setup${suffix}`));
@@ -12828,6 +12828,7 @@ export default function CourseEditor({
         }}
         onSelectPreflight={() => openSetupPanel("publish")}
         onSelectPublish={openPublishDialog}
+        onSelectPublishToKnowledgeHub={() => openSetupPanel("publish-knowledge-hub")}
         isSaving={isSavingSelection}
         isSaveDisabled={!hasUnsavedChanges}
       />
