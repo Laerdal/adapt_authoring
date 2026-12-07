@@ -125,12 +125,13 @@ function sortedAiTutorDocRefs(cfg) {
 function computeFingerprint(tenantId, courseId, cb) {
   origin().outputmanager.getOutputPlugin('adapt', (err, plugin) => {
     if (err) return cb(err);
-    // The fingerprint needs ONLY the config (theme/menu/enabled component+extension
-    // sets). There is no config-only assembler on OutputPlugin — `getCourseJSON` is
-    // the only path that produces the `_enabledComponents`/`_enabledExtensions`
-    // aggregate on `config[0]`. It's assembled once per preview, so reusing it here
-    // is fine (and it's what publish.js consumes anyway).
-    plugin.getCourseJSON(tenantId, courseId, (err, raw) => {
+    // PERF (ADAPT-3854) - do NOT use getCourseJSON here. The fingerprint needs only the
+    // config (theme/menu/enabled component+extension sets) plus the course doc's style
+    // fields, never the content tree. getCourseJSON pulls every contentobject/article/
+    // block/component on EVERY ensure (course open and every save) and congests the
+    // event loop on DocDB. That was reverted once by accident in 454c138a; a regression
+    // test (test/studio.fingerprintPerf.js) now guards it.
+    plugin.getCourseFingerprintJSON(tenantId, courseId, (err, raw) => {
       if (err) return cb(err);
       installHelpers.getInstalledFrameworkVersion((err, fwVersion) => {
         if (err) return cb(err);
@@ -144,7 +145,7 @@ function computeFingerprint(tenantId, courseId, cb) {
           aiTutorDocs: sortedAiTutorDocRefs(cfg),
           compiledStyle: plugin.computeCompiledStyleFingerprint(raw)
         });
-        cb(null, crypto.createHash('sha1').update(key).digest('hex').slice(0, 16), raw);
+        cb(null, crypto.createHash('sha1').update(key).digest('hex').slice(0, 16));
       });
     });
   });
@@ -401,17 +402,17 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
   helpers.hasCoursePermission('*', user._id, tenantId, { _id: courseId }, (error, hasPermission) => {
     if (error || !hasPermission) return next(new StudioPermissionError());
 
-    liveCache.delete(tenantId + ':' + courseId);
-    computeFingerprint(tenantId, courseId, (err, fp, assembledCourse) => {
+    // Content freshness is guaranteed by invalidateLiveCache() on every write (plus the
+    // 30s TTL safety net), so ensure only drops the cache on an explicit force/Retry.
+    // Dropping it unconditionally made every ensure re-assemble the whole course.
+    if (force) liveCache.delete(tenantId + ':' + courseId);
+    computeFingerprint(tenantId, courseId, (err, fp) => {
       if (err) return next(err);
       const buildRoot = courseBuildRoot(tenantId, courseId);
       const indexPath = path.join(buildRoot, Constants.Filenames.Main);
-      const sendCachedShell = () => {
-        getSanitizedCourse(tenantId, courseId, (dataError) => {
-          if (dataError) return next(dataError);
-          res.json({ success: true, built: false, cached: true, fingerprint: fp });
-        }, assembledCourse);
-      };
+      // The shell is ready; the canvas's own 6 JSON requests assemble (and dedupe) the
+      // live course on demand, so ensure no longer pre-assembles it a second time.
+      const sendCachedShell = () => res.json({ success: true, built: false, cached: true, fingerprint: fp });
 
       fsx.readFile(path.join(buildRoot, FP_MARKER), 'utf8', (_e, marker) => {
         const rebuildRequired = force || fsx.existsSync(path.join(buildRoot, Constants.Filenames.Rebuild));
