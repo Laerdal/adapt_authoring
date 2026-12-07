@@ -327,10 +327,14 @@ function getSanitizedCourse(tenantId, courseId, cb, assembledCourse) {
   if (hit && (Date.now() - hit.at) < LIVE_TTL_MS) return cb(null, hit.data);
   if (liveInflight.has(key)) { liveInflight.get(key).push(cb); return; }
   liveInflight.set(key, [cb]);
+  const assemblyStart = Date.now();
   const settle = function (err, data) {
     const waiters = liveInflight.get(key) || [];
     liveInflight.delete(key);
-    if (!err && data) liveCache.set(key, { at: Date.now(), data: data });
+    if (!err && data) {
+      liveCache.set(key, { at: Date.now(), data: data });
+      logger.log('info', `Studio: live course JSON assembled for ${courseId} in ${Date.now() - assemblyStart}ms`);
+    }
     waiters.forEach(function (fn) { fn(err, data); });
   };
   origin().outputmanager.getOutputPlugin('adapt', function (err, plugin) {
@@ -406,13 +410,18 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
     // 30s TTL safety net), so ensure only drops the cache on an explicit force/Retry.
     // Dropping it unconditionally made every ensure re-assemble the whole course.
     if (force) liveCache.delete(tenantId + ':' + courseId);
+    const ensureStart = Date.now();
+    const respond = (payload) => {
+      logger.log('info', `Studio: ensure ${courseId} ${payload.built ? 'BUILT' : 'cached'} in ${Date.now() - ensureStart}ms`);
+      res.json(payload);
+    };
     computeFingerprint(tenantId, courseId, (err, fp) => {
       if (err) return next(err);
       const buildRoot = courseBuildRoot(tenantId, courseId);
       const indexPath = path.join(buildRoot, Constants.Filenames.Main);
       // The shell is ready; the canvas's own 6 JSON requests assemble (and dedupe) the
       // live course on demand, so ensure no longer pre-assembles it a second time.
-      const sendCachedShell = () => res.json({ success: true, built: false, cached: true, fingerprint: fp });
+      const sendCachedShell = () => respond({ success: true, built: false, cached: true, fingerprint: fp });
 
       fsx.readFile(path.join(buildRoot, FP_MARKER), 'utf8', (_e, marker) => {
         const rebuildRequired = force || fsx.existsSync(path.join(buildRoot, Constants.Filenames.Rebuild));
@@ -435,7 +444,7 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
             if (bErr) return res.json({ success: false, message: bErr.message || String(bErr) });
             // previewCreated has snapshotted the cache; mark this build folder too.
             fsx.writeFile(path.join(buildRoot, FP_MARKER), fp, () => {});
-            res.json({ success: true, built: true, cached: false, fingerprint: fp });
+            respond({ success: true, built: true, cached: false, fingerprint: fp });
           });
         });
       });
