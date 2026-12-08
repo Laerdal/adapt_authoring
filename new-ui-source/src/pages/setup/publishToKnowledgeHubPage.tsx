@@ -8,7 +8,7 @@
 // Publish only runs when the user clicks it.
 
 import { useEffect, useRef, useState } from "react";
-import { Calendar, Loader2 } from "lucide-react";
+import { Calendar, Check, Copy, Loader2 } from "lucide-react";
 import { SaveChangesButton } from "./SaveChangesButton";
 import AssetPickerModal from "../../components/common/AssetPickerModal";
 import { ExportStatusPopup } from "../../components/importExport/Export";
@@ -42,6 +42,74 @@ interface PublishToKnowledgeHubPageProps {
 }
 
 type LogLine = { key: string; time: string; level: "info" | "success" | "warning" | "error" | "running"; message: string };
+// What Knowledge Hub answered to the upload, shown in a dialog for both success and failure.
+type KhResponseDialog = { ok: boolean; title: string; message: string; response: unknown } | null;
+
+function KnowledgeHubResponsePopup({ dialog, onClose }: { dialog: NonNullable<KhResponseDialog>; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+  const text = dialog.response === undefined || dialog.response === null || dialog.response === "" ? "(empty response)" : typeof dialog.response === "string" ? dialog.response : JSON.stringify(dialog.response, null, 2);
+  async function copyResponse() {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Clipboard API unavailable (e.g. insecure context): fall back to a temporary textarea.
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+      } finally {
+        document.body.removeChild(area);
+      }
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div role="dialog" aria-modal="true" className="bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col overflow-hidden">
+        <div className="px-6 pt-6 pb-4 flex flex-col gap-3">
+          <h2 className={`font-semibold text-base ${dialog.ok ? "text-[#15803d]" : "text-[var(--life-error-500)]"}`}>{dialog.title}</h2>
+          <p className="text-sm text-[var(--life-neutral-600)] break-words">{dialog.message}</p>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-[var(--life-neutral-700)]">Knowledge Hub response</div>
+            <button
+              type="button"
+              onClick={copyResponse}
+              aria-label={copied ? "Response copied" : "Copy response to clipboard"}
+              title={copied ? "Copied" : "Copy to clipboard"}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--life-neutral-600)] hover:bg-[var(--life-neutral-050)] hover:text-[var(--life-neutral-850)] cursor-pointer"
+            >
+              {copied ? <Check className="h-4 w-4 text-[#16a34a]" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+            </button>
+          </div>
+          <pre className="max-h-64 overflow-auto rounded-lg border border-[var(--life-neutral-100)] bg-[var(--life-neutral-020)] p-3 text-xs leading-relaxed text-[var(--life-neutral-700)] whitespace-pre-wrap break-words">{text}</pre>
+        </div>
+        <div className="flex justify-end px-6 py-4 border-t border-[var(--life-neutral-100)]">
+          <button type="button" onClick={onClose} className="px-5 py-2 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg cursor-pointer">OK</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type Popup = { status: "processing" | "success" | "error"; message: string } | null;
 type Field = keyof KnowledgeHubFormValues;
 
@@ -156,6 +224,7 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
   const [verification, setVerification] = useState<KnowledgeHubPreparedPackage | null>(null);
   const [popup, setPopupState] = useState<Popup>(null);
   const [popupSeq, setPopupSeq] = useState(0);
+  const [khDialog, setKhDialog] = useState<KhResponseDialog>(null);
   // Every message is a fresh popup, so an error dismissed earlier shows again if it happens again.
   function setPopup(next: Popup) {
     setPopupSeq((n) => n + 1);
@@ -200,20 +269,17 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
     return () => window.clearTimeout(timer);
   }, [popup]);
 
-  // Already in Knowledge Hub → every publish is an update. Otherwise the user picks new course or extra language.
-  const [chosenMode, setChosenMode] = useState<"new" | "language">("new");
-  const publishMode: KnowledgeHubPublishMode = values.publishedCourseCode ? "update" : chosenMode;
-
-  function changeMode(next: "new" | "language") {
-    setChosenMode(next);
-    setErrors({});
-    // Back to the generated code when returning to "new course"; the user types the existing code for a language.
-    setValues((prev) => ({ ...prev, courseCode: next === "new" ? generateKnowledgeHubCourseCode(prev.title) : "" }));
-  }
+  // Already in Knowledge Hub -> every publish is a re-publish of the same course.
+  const publishMode: KnowledgeHubPublishMode = values.publishedCourseCode ? "update" : "new";
 
   function setField<K extends Field>(key: K, value: KnowledgeHubFormValues[K]) {
     // The course code is derived from the title until the course is published; then it is locked.
-    setValues((prev) => ({ ...prev, [key]: value, ...(key === "title" && !prev.publishedCourseCode && publishMode === "new" ? { courseCode: generateKnowledgeHubCourseCode(String(value)) } : {}) }));
+    setValues((prev) => {
+      const next = { ...prev, [key]: value };
+      // The code follows the product code and title until the course has been published once; then it stays.
+      if ((key === "title" || key === "productCode") && !prev.publishedCourseCode) next.courseCode = generateKnowledgeHubCourseCode(next.title, next.productCode);
+      return next;
+    });
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
   }
 
@@ -323,10 +389,13 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
     setLogLines([]);
     const runId = newRunId();
     try {
-      const saveKey = startLogLine("Saving Knowledge Hub settings…");
-      await saveKnowledgeHubSettings(courseId, values);
-      setSavedSnapshot(JSON.stringify(values));
-      finishLogLine(saveKey, "Knowledge Hub settings saved.");
+      // Only shown when there is something unsaved.
+      if (JSON.stringify(values) !== savedSnapshot) {
+        const saveKey = startLogLine("Saving Knowledge Hub settings…");
+        await saveKnowledgeHubSettings(courseId, values);
+        setSavedSnapshot(JSON.stringify(values));
+        finishLogLine(saveKey, "Knowledge Hub settings saved.");
+      }
       const prepared = await runWithProgress(runId, () => prepareKnowledgeHubPackage(courseId, values, runId, publishMode));
       setVerification(prepared);
       setPopup(
@@ -356,24 +425,45 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
     setLogLines([]);
     const runId = newRunId();
     try {
-      const saveKey = startLogLine("Saving Knowledge Hub settings…");
-      await saveKnowledgeHubSettings(courseId, values);
-      setSavedSnapshot(JSON.stringify(values));
-      finishLogLine(saveKey, "Knowledge Hub settings saved.");
-      await runWithProgress(runId, () => publishToKnowledgeHub(courseId, values, runId, publishMode));
-      // First successful publish: remember the Knowledge Hub course id so the code no longer follows title changes.
-      if (!values.publishedCourseCode) {
-        const published = { ...values, publishedCourseCode: values.courseCode };
-        await saveKnowledgeHubSettings(courseId, published);
-        setValues(published);
-        setSavedSnapshot(JSON.stringify(published));
-        addLogLine(`Knowledge Hub course id saved: ${published.publishedCourseCode}`, "success");
+      // Only shown when there is something unsaved.
+      if (JSON.stringify(values) !== savedSnapshot) {
+        const saveKey = startLogLine("Saving Knowledge Hub settings…");
+        await saveKnowledgeHubSettings(courseId, values);
+        setSavedSnapshot(JSON.stringify(values));
+        finishLogLine(saveKey, "Knowledge Hub settings saved.");
       }
-      setPopup({ status: "success", message: publishMode === "update" ? "Course updated in Knowledge Hub" : publishMode === "language" ? "Language added in Knowledge Hub" : "Course published to Knowledge Hub" });
+      const published = await runWithProgress(runId, () => publishToKnowledgeHub(courseId, values, runId, publishMode));
+      // Remember the Knowledge Hub course code (it stays fixed from now on) and what Knowledge Hub answered.
+      const answer = (published as { response?: { body?: Record<string, unknown> }; environment?: string } | undefined);
+      const body = answer?.response?.body ?? {};
+      const saved: KnowledgeHubFormValues = {
+        ...values,
+        publishedCourseCode: values.publishedCourseCode || values.courseCode,
+        lastPublish: {
+          at: new Date().toISOString(),
+          environment: answer?.environment ?? "",
+          created: typeof body.created === "boolean" ? body.created : undefined,
+          imcCourseId: typeof body.imcCourseId === "number" ? body.imcCourseId : undefined,
+          imcMediaId: typeof body.imcMediaId === "number" ? body.imcMediaId : undefined,
+          sanityDocumentId: typeof body.sanityDocumentId === "string" ? body.sanityDocumentId : undefined,
+        },
+      };
+      await saveKnowledgeHubSettings(courseId, saved);
+      setValues(saved);
+      setSavedSnapshot(JSON.stringify(saved));
+      addLogLine(values.publishedCourseCode ? "Publish details saved." : `Knowledge Hub course code saved: ${saved.publishedCourseCode}`, "success");
+      setKhDialog({
+        ok: true,
+        title: publishMode === "update" ? "Course re-published to Knowledge Hub" : "Course published to Knowledge Hub",
+        message: "Knowledge Hub accepted the upload.",
+        response: (published as { response?: { status?: number; statusText?: string; body?: unknown } } | undefined)?.response,
+      });
     } catch (err) {
       const message = err instanceof Error && err.message ? err.message : "Publishing to Knowledge Hub failed.";
       failLog(message);
-      setPopup({ status: "error", message });
+      const details = (err as { details?: { knowledgeHub?: unknown } }).details;
+      if (details?.knowledgeHub) setKhDialog({ ok: false, title: "Knowledge Hub rejected the upload", message, response: details.knowledgeHub });
+      else setPopup({ status: "error", message });
     } finally {
       setBusy(null);
     }
@@ -427,13 +517,6 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
         <div className="rounded-lg border border-[var(--life-neutral-100)] bg-white px-4 py-3 text-xs text-[var(--life-neutral-700)] leading-relaxed" role="note">
           Knowledge Hub publishing is not configured on this server yet, so Publish will report an error. You can still
           review and save the details now.
-        </div>
-      )}
-
-      {status && status.configured && status.tokenConfigured === false && (
-        <div className="rounded-lg border border-[var(--life-neutral-100)] bg-white px-4 py-3 text-xs text-[var(--life-neutral-700)] leading-relaxed" role="note">
-          The Knowledge Hub access credentials are not set on this server yet, so Publish will be sent without an access
-          token and Knowledge Hub is expected to reject it.
         </div>
       )}
 
@@ -493,29 +576,16 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
       </Section>
 
       <Section title="Knowledge Hub details">
-        {!values.publishedCourseCode && (
-          <FieldShell label="Publish as">
-            <select value={chosenMode} onChange={(e) => changeMode(e.target.value as "new" | "language")} className="life-field">
-              <option value="new">New course</option>
-              <option value="language">New language of an existing Knowledge Hub course</option>
-            </select>
-          </FieldShell>
-        )}
-        {publishMode === "language" ? (
-          <FieldShell label="Existing course code" required error={errors.courseCode} hint="The course code the other language was published under. Only the course code, the language and this package are sent.">
-            <input
-              type="text"
-              value={values.courseCode}
-              onChange={(e) => setField("courseCode", e.target.value)}
-              aria-invalid={!!errors.courseCode}
-              className={`life-field ${errors.courseCode ? "!border-[var(--life-critical-500)]" : ""}`}
-            />
-          </FieldShell>
-        ) : (
-          <FieldShell label="Course code" hint={values.publishedCourseCode ? "Locked: this course is already in Knowledge Hub, so publishing sends a new version and updates the details." : "Generated automatically: product code, then the first letter of each word in the title."}>
-            <input type="text" value={values.courseCode} readOnly disabled className="life-field" />
-          </FieldShell>
-        )}
+        <FieldShell
+          label="Course code"
+          hint={
+            values.publishedCourseCode
+              ? `Fixed after the first publish because it identifies the course in Knowledge Hub.${values.lastPublish ? ` Last published ${new Date(values.lastPublish.at).toLocaleString()} (${values.lastPublish.environment}).` : ""}`
+              : "Generated automatically: product code, a hyphen, then the first letter of each word in the title."
+          }
+        >
+          <input type="text" value={values.courseCode} readOnly disabled className="life-field" />
+        </FieldShell>
         <FieldShell label="Course type" required error={errors.courseType}>
           {select("courseType", KNOWLEDGE_HUB_COURSE_TYPES)}
         </FieldShell>
@@ -534,13 +604,8 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
         <div className="flex flex-col gap-4">
           <span className="text-sm font-semibold text-[var(--life-base-black)]">Mapping</span>
           <div className="flex flex-col gap-4 pl-4">
-          <FieldShell label="Product code" hint="Salesforce product code (wildcard % allowed).">
-            <input
-              type="text"
-              value={values.productCode || values.courseCode}
-              onChange={(e) => setField("productCode", e.target.value === values.courseCode ? "" : e.target.value)}
-              className="life-field"
-            />
+          <FieldShell label="Product code" required error={errors.productCode} hint="Four characters. It is also the first part of the course code.">
+            {text("productCode", { placeholder: "e.g. 1234" })}
           </FieldShell>
           <FieldShell label="Visibility" hint={optionLegend(KNOWLEDGE_HUB_VISIBILITY_OPTIONS)}>
             {select("visibility", KNOWLEDGE_HUB_VISIBILITY_OPTIONS)}
@@ -628,7 +693,7 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
         </button>
         <button type="button" onClick={handlePublish} disabled={disabled} className="life-btn life-btn--primary">
           {busy === "publish" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {busy === "publish" ? "Publishing…" : publishMode === "update" ? "Publish update" : publishMode === "language" ? "Add language" : "Publish"}
+          {busy === "publish" ? "Publishing…" : publishMode === "update" ? "Re-publish" : "Publish"}
         </button>
       </div>
 
@@ -643,6 +708,7 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
         />
       )}
 
+      {khDialog && <KnowledgeHubResponsePopup dialog={khDialog} onClose={() => setKhDialog(null)} />}
       {popup && <ExportStatusPopup key={popupSeq} status={popup.status} message={popup.message} />}
     </div>
   );
