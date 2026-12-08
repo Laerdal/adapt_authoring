@@ -1400,7 +1400,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
   const [checkUnanswered, setCheckUnanswered] = useState(false);
   const [checkHideFeedback, setCheckHideFeedback] = useState(false);
   const [checkHidePartial, setCheckHidePartial] = useState(false);
-  const [activeAccordion, setActiveAccordion] = useState<string | null>(null);
+  const [activeAccordion, setActiveAccordion] = useState<string | null>("Configuration: Course");
   const [lifeCourseConfig, setLifeCourseConfig] = useState<LifeCourseConfig>(DEFAULT_LIFE_COURSE_CONFIG);
   const [lifeCourseConfigErrors, setLifeCourseConfigErrors] = useState<LifeCourseConfigErrors>(DEFAULT_LIFE_COURSE_CONFIG_ERRORS);
   const [lifeBlocksConfig, setLifeBlocksConfig] = useState<LifeBlocksConfig>(DEFAULT_LIFE_BLOCKS_CONFIG);

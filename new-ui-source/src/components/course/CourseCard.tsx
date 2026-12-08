@@ -231,7 +231,7 @@ export default function CourseCard({
           {/* Body */}
           <div className="px-4 pt-3 pb-4 flex flex-col flex-1 gap-2">
             <div className="flex items-start justify-between gap-2">
-              <h3 title={title} className="font-bold text-[var(--life-neutral-850)] text-sm leading-snug line-clamp-2 flex-1">{title}</h3>
+              <h3 title={title} className="font-bold text-[var(--life-neutral-850)] text-sm leading-snug line-clamp-2 flex-1 min-h-[2.75rem]">{title}</h3>
               {/* 3-dot menu — grid */}
               <div className="relative shrink-0 -mt-0.5">
                 <button
@@ -250,9 +250,12 @@ export default function CourseCard({
                 {menuOpen && <MoreMenu />}
               </div>
             </div>
-            <p title={displayDescription} className="text-xs text-[var(--life-neutral-600)] leading-relaxed line-clamp-2 flex-1">{displayDescription}</p>
-            <TagOverflowList tags={tags} />
-            <div className="flex items-center gap-1.5 text-xs text-[var(--life-neutral-400)]">
+            <p title={displayDescription} className="text-xs text-[var(--life-neutral-600)] leading-relaxed line-clamp-2 min-h-[2.5rem]">{displayDescription}</p>
+            {/* Reserved single-row slot so cards keep equal height with or without tags */}
+            <div className="min-h-[1.25rem]">
+              <TagOverflowList tags={tags} />
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-[var(--life-neutral-400)] mt-auto">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
               </svg>
