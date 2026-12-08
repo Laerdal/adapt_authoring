@@ -215,6 +215,14 @@ export async function saveKnowledgeHubSettings(courseId: string, values: Knowled
 // provided fields are patched. "language": the package is added as another language of an existing Knowledge Hub course.
 export type KnowledgeHubPublishMode = "new" | "update" | "language";
 
+// A real calendar date (Date.parse alone accepts 2024-02-31 and rolls it over to March).
+function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 export function validateKnowledgeHubForm(values: KnowledgeHubFormValues, mode: KnowledgeHubPublishMode = "new"): KnowledgeHubFieldErrors {
   const errors: KnowledgeHubFieldErrors = {};
   if (mode === "language") {
@@ -240,7 +248,7 @@ export function validateKnowledgeHubForm(values: KnowledgeHubFormValues, mode: K
     errors.durationTo = 'Must be greater than or equal to "from".';
   }
 
-  if (values.releaseDate && (!/^\d{4}-\d{2}-\d{2}$/.test(values.releaseDate) || Number.isNaN(Date.parse(values.releaseDate)))) {
+  if (values.releaseDate && !isRealDate(values.releaseDate)) {
     errors.releaseDate = "Enter a valid date as DD-MM-YYYY.";
   }
   return errors;
