@@ -62,13 +62,23 @@ export interface KnowledgeHubFormValues {
   simulator: string;
   durationFrom: string;
   durationTo: string;
-  productCode: string; // empty = follows the course code (document default)
+  productCode: string; // four-character product code; first part of the course code ("xxxx" until the real code is known)
   visibility: string;
   serviceType: string;
   freeForLimitedTime: boolean;
   releaseDate: string;
-  publishedCourseCode: string; // Knowledge Hub course id, stored after the first successful publish; locks courseCode
+  publishedCourseCode: string; // Knowledge Hub course code, stored after the first successful publish; the code stays fixed from then on
+  lastPublish: KnowledgeHubLastPublish | null; // what Knowledge Hub answered to the latest upload
   imageAssetId: string; // asset id of the course image (defaults to the course's own image)
+}
+
+export interface KnowledgeHubLastPublish {
+  at: string;
+  environment: string;
+  created?: boolean;
+  imcCourseId?: number;
+  imcMediaId?: number;
+  sanityDocumentId?: string;
 }
 
 export type KnowledgeHubFieldErrors = Partial<Record<keyof KnowledgeHubFormValues, string>>;
@@ -83,13 +93,14 @@ export const KNOWLEDGE_HUB_DEFAULT_VALUES: KnowledgeHubFormValues = {
   simulator: "",
   durationFrom: "",
   durationTo: "",
-  productCode: "",
+  productCode: "xxxx",
   visibility: "3",
   serviceType: "0", // Educational — the document gives no default; its example uses 0
   freeForLimitedTime: false,
   releaseDate: "",
   imageAssetId: "",
   publishedCourseCode: "",
+  lastPublish: null,
 };
 
 // Fields filled from existing Adapt data (editable by the course creator).
@@ -132,23 +143,30 @@ function todayIso(): string {
 // The product code is not available yet, so "xxxx" is the placeholder.
 export const KNOWLEDGE_HUB_PRODUCT_CODE_PLACEHOLDER = "xxxx";
 
-export function generateKnowledgeHubCourseCode(title: string): string {
+export function generateKnowledgeHubCourseCode(title: string, productCode: string = KNOWLEDGE_HUB_PRODUCT_CODE_PLACEHOLDER): string {
   const abbreviation = title
     .split(/\s+/)
     .map((word) => /[\p{L}\p{N}]/u.exec(word)?.[0] ?? "")
     .join("")
     .toUpperCase();
-  return `${KNOWLEDGE_HUB_PRODUCT_CODE_PLACEHOLDER}-${abbreviation}`;
+  return `${productCode.trim() || KNOWLEDGE_HUB_PRODUCT_CODE_PLACEHOLDER}-${abbreviation}`;
 }
 
 // Prefilled from the course, then overlaid with anything the
 // course creator previously saved in the course config's `_knowledgeHub`.
+// The course's document in the "knowledgehub" collection, or null before the first save.
+async function getKnowledgeHubRecord(courseId: string): Promise<(AnyRecord & { _id?: string }) | null> {
+  const found = await apiClient.get<Array<AnyRecord & { _id?: string }>>(`/api/content/knowledgehub?_courseId=${courseId}`);
+  return Array.isArray(found) && found.length ? found[0] : null;
+}
+
 export async function loadKnowledgeHubSettings(
   courseId: string,
 ): Promise<LoadedKnowledgeHubSettings> {
-  const [course, config] = await Promise.all([
+  const [course, config, record] = await Promise.all([
     apiClient.get<AnyRecord>(`/api/content/course/${courseId}`),
     apiClient.get<AnyRecord>(`/api/content/config/${courseId}`),
+    getKnowledgeHubRecord(courseId),
   ]);
 
   const rawHero = typeof course.heroImage === "string" ? course.heroImage : "";
@@ -166,7 +184,8 @@ export async function loadKnowledgeHubSettings(
     imageAssetId: heroAssetId ?? "",
   };
 
-  const stored = (config._knowledgeHub && typeof config._knowledgeHub === "object" ? config._knowledgeHub : {}) as Partial<KnowledgeHubFormValues>;
+  // Saved in the "knowledgehub" collection, one document per course (linked by _courseId).
+  const stored = (record ?? {}) as Partial<KnowledgeHubFormValues>;
   const values = { ...prefilled };
   (Object.keys(KNOWLEDGE_HUB_DEFAULT_VALUES) as Array<keyof KnowledgeHubFormValues>).forEach((key) => {
     const value = stored[key];
@@ -176,19 +195,19 @@ export async function loadKnowledgeHubSettings(
   });
 
   // Generated from the title until the first publish; after that the published code stays fixed.
-  values.courseCode = values.publishedCourseCode || generateKnowledgeHubCourseCode(values.title);
+  values.courseCode = values.publishedCourseCode || generateKnowledgeHubCourseCode(values.title, values.productCode);
   return { values, heroAssetId, imageUrl: heroAssetId ? `/api/asset/serve/${heroAssetId}` : null };
 }
 
 // Saves the reviewed values to the course config (`_knowledgeHub`).
 export async function saveKnowledgeHubSettings(courseId: string, values: KnowledgeHubFormValues): Promise<void> {
-  const config = await apiClient.get<AnyRecord & { _id?: string }>(`/api/content/config/${courseId}`);
-  if (!config._id) throw new Error("Course settings could not be found.");
-  await apiClient.patch(`/api/content/config/${config._id}`, {
-    _id: config._id,
-    _courseId: courseId,
-    _knowledgeHub: values,
-  });
+  // courseCode is derived (or equals publishedCourseCode), so it is not stored.
+  const { courseCode: _derived, lastPublish, ...fields } = values; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const body: AnyRecord = { ...fields, _courseId: courseId };
+  if (lastPublish) body.lastPublish = lastPublish;
+  const existing = await getKnowledgeHubRecord(courseId);
+  if (existing?._id) await apiClient.put(`/api/content/knowledgehub/${existing._id}`, body);
+  else await apiClient.post("/api/content/knowledgehub", body);
 }
 
 // Same rules as the backend (utils/metadata.js). Returns field → message; empty = valid.
@@ -204,6 +223,7 @@ export function validateKnowledgeHubForm(values: KnowledgeHubFormValues, mode: K
     else if (!(KNOWLEDGE_HUB_LANGUAGES as readonly string[]).includes(values.language)) errors.language = "Choose a supported language.";
     return errors;
   }
+  if (!/^[A-Za-z0-9]{4}$/.test(values.productCode.trim())) errors.productCode = "Product code must be 4 letters or digits.";
   if (!values.title.trim()) errors.title = "Title is required.";
   if (!values.description.trim()) errors.description = "Description is required.";
   if (!values.courseType) errors.courseType = "Course type is required.";
@@ -242,7 +262,7 @@ export function buildKnowledgeHubMetadata(values: KnowledgeHubFormValues, mode: 
     durationFrom: values.durationFrom,
     durationTo: values.durationTo,
     mappings: {
-      productCode: values.productCode || values.courseCode,
+      productCode: values.courseCode,
       visibility: values.visibility,
       serviceType: values.serviceType,
       freeForLimitedTime: values.freeForLimitedTime === true,
@@ -295,6 +315,7 @@ export async function getKnowledgeHubProgress(courseId: string, after: number, r
 // Labels shown in "please fix …" messages.
 export const KNOWLEDGE_HUB_FIELD_LABELS: Partial<Record<keyof KnowledgeHubFormValues, string>> = {
   courseCode: "Existing course code",
+  productCode: "Product code",
   title: "Title",
   description: "Description",
   language: "Language",
