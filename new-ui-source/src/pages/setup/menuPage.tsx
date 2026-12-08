@@ -1060,7 +1060,7 @@ export function MenuPage({
     ...DEFAULT_CONFIG,
     menuStyle: mapMenuNameToStyle(initialMenuName),
   });
-  const [openAcc, setOpenAcc] = useState("behavior");
+  const [openAcc, setOpenAcc] = useState("logo");
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 

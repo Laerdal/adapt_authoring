@@ -724,7 +724,7 @@ export function LearnerExperiencePanel({
   const [lrSaving, setLrSaving] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editingResource, setEditingResource] = useState<LearningResource | null>(null);
-  const [openAccordion, setOpenAccordion] = useState<LearnerExperienceAccordion | "">("");
+  const [openAccordion, setOpenAccordion] = useState<LearnerExperienceAccordion | "">("learningResources");
   const toggleAccordion = (accordion: LearnerExperienceAccordion) => {
     setOpenAccordion((current) => (current === accordion ? "" : accordion));
   };
