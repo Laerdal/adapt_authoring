@@ -702,6 +702,7 @@ export function CourseOverviewPage({
             disabled={loading}
             placeholder="Describe what this course is about and what learners will gain"
             ariaLabel="description"
+            alwaysShowToolbar
           />
         </div>
 

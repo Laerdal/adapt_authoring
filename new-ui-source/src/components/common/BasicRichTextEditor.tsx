@@ -185,6 +185,8 @@ export interface BasicRichTextEditorProps {
   resetKey?: string | number;
   /** Optional text size override for the editable surface. */
   fontSize?: number | string;
+  /** Keep the formatting toolbar visible even when the editor is not focused/hovered. */
+  alwaysShowToolbar?: boolean;
 }
 
 export interface FormatCommand {
@@ -305,6 +307,7 @@ export default function BasicRichTextEditor({
   courseContext,
   resetKey,
   fontSize,
+  alwaysShowToolbar = false,
 }: BasicRichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
@@ -517,6 +520,8 @@ export default function BasicRichTextEditor({
     syncFormats();
   }, [emit, syncFormats]);
 
+  const toolbarShown = alwaysShowToolbar || toolbarVisible;
+
   const commands = extraCommands ? [...DEFAULT_COMMANDS, ...extraCommands] : DEFAULT_COMMANDS;
 
   const containerStyle: React.CSSProperties = {
@@ -562,7 +567,7 @@ export default function BasicRichTextEditor({
           );
           if (!containsFocus) setToolbarVisible(false);
         }}
-        aria-hidden={!toolbarVisible}
+        aria-hidden={!toolbarShown}
         style={{
           display: "flex",
           alignItems: "center",
@@ -571,8 +576,8 @@ export default function BasicRichTextEditor({
           minHeight: 41,
           borderBottom: "1px solid var(--life-neutral-200)",
           background: "var(--life-neutral-020)",
-          visibility: toolbarVisible ? "visible" : "hidden",
-          pointerEvents: toolbarVisible ? "auto" : "none",
+          visibility: toolbarShown ? "visible" : "hidden",
+          pointerEvents: toolbarShown ? "auto" : "none",
         }}
       >
           {commands.map(({ cmd, title, icon }) => {
