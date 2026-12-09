@@ -329,13 +329,12 @@ export function CourseOverviewPage({
   async function handleAddEmail() {
     const email = emailInput.trim();
     if (!email) return;
-    if (showEmailSuggestions && activeEmailSuggestionIndex >= 0 && emailSuggestions[activeEmailSuggestionIndex]) {
-      handleSelectEmailSuggestion(emailSuggestions[activeEmailSuggestionIndex]);
-      return;
-    }
-
     if (currentUserEmail && email.toLowerCase() === currentUserEmail) {
       setEmailError(SELF_SHARE_ERROR);
+      return;
+    }
+    if (showEmailSuggestions && activeEmailSuggestionIndex >= 0 && emailSuggestions[activeEmailSuggestionIndex]) {
+      handleSelectEmailSuggestion(emailSuggestions[activeEmailSuggestionIndex]);
       return;
     }
     if (collaborators.find((c) => c.email.toLowerCase() === email.toLowerCase())) {
