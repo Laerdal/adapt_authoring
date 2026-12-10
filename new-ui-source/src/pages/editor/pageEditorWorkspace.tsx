@@ -4731,7 +4731,7 @@ export default function CourseEditor({
       .component__inner > .component__body,
       .component__inner > .component__instruction {
         position: relative;
-        z-index: 120;
+        z-index: 1;
       }
 
       .adapt-authoring-selection-active .component__container:has(> .adapt-authoring-swap-positions-row) {
