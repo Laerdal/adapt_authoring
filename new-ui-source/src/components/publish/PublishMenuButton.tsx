@@ -1,6 +1,7 @@
 // "Publish ▾" dropdown — Figma-aligned entry point for the Publish workflow.
-// Two items: Preflight Validation (navigates to the Preflight Validator settings
-// page) and Publish Course (opens the build+package dialog). Positioning/outside
+// Three items: Preflight Validation (navigates to the Preflight Validator settings
+// page), Publish Course (opens the build+package dialog) and Publish to KH
+// (navigates to the Knowledge Hub settings page). Positioning/outside
 // -click/close-on-scroll logic mirrors StoryboardTopBar.tsx's `Dropdown`, extended
 // here to render an icon + title + subtitle per item instead of a bare label.
 
@@ -34,6 +35,7 @@ interface PublishMenuButtonProps {
   disabled?: boolean;
   onSelectPreflight: () => void;
   onSelectPublish: () => void;
+  onSelectPublishToKnowledgeHub: () => void;
 }
 
 export default function PublishMenuButton({
@@ -41,6 +43,7 @@ export default function PublishMenuButton({
   disabled = false,
   onSelectPreflight,
   onSelectPublish,
+  onSelectPublishToKnowledgeHub,
 }: PublishMenuButtonProps) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -87,6 +90,13 @@ export default function PublishMenuButton({
       label: "Publish Course",
       subtitle: "Deploy to LMS / CDN",
       onSelect: onSelectPublish,
+    },
+    {
+      key: "publish-knowledge-hub",
+      icon: "cdn-icon.svg",
+      label: "Publish to KH",
+      subtitle: "Deploy to Knowledge Hub",
+      onSelect: onSelectPublishToKnowledgeHub,
     },
   ];
 

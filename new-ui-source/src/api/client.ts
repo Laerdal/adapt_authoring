@@ -53,6 +53,8 @@ class ApiClient {
         // back to that field too so callers see the server's real error text.
         const err = new Error(error.message || error.error || error.statusCode || `HTTP ${response.status}`);
         (err as Error & { status?: number }).status = response.status;
+        // Keep the structured details the server sent (e.g. Knowledge Hub's own response) for callers that show them.
+        (err as Error & { details?: unknown }).details = error.details;
         throw err;
       }
 
