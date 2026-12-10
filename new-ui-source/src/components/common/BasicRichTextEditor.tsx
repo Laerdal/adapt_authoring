@@ -185,8 +185,6 @@ export interface BasicRichTextEditorProps {
   resetKey?: string | number;
   /** Optional text size override for the editable surface. */
   fontSize?: number | string;
-  /** Keep the formatting toolbar visible even when the editor is not focused/hovered. */
-  alwaysShowToolbar?: boolean;
 }
 
 export interface FormatCommand {
@@ -307,7 +305,6 @@ export default function BasicRichTextEditor({
   courseContext,
   resetKey,
   fontSize,
-  alwaysShowToolbar = false,
 }: BasicRichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
@@ -520,8 +517,6 @@ export default function BasicRichTextEditor({
     syncFormats();
   }, [emit, syncFormats]);
 
-  const toolbarShown = alwaysShowToolbar || toolbarVisible;
-
   const commands = extraCommands ? [...DEFAULT_COMMANDS, ...extraCommands] : DEFAULT_COMMANDS;
 
   const containerStyle: React.CSSProperties = {
@@ -567,17 +562,19 @@ export default function BasicRichTextEditor({
           );
           if (!containsFocus) setToolbarVisible(false);
         }}
-        aria-hidden={!toolbarShown}
+        aria-hidden={!toolbarVisible}
         style={{
-          display: "flex",
+          // Fully collapse (not just hide) while inactive so the empty toolbar
+          // doesn't leave a blank band above the placeholder/text.
+          display: toolbarVisible ? "flex" : "none",
           alignItems: "center",
           gap: 2,
           padding: "6px 8px",
           minHeight: 41,
           borderBottom: "1px solid var(--life-neutral-200)",
           background: "var(--life-neutral-020)",
-          visibility: toolbarShown ? "visible" : "hidden",
-          pointerEvents: toolbarShown ? "auto" : "none",
+          visibility: toolbarVisible ? "visible" : "hidden",
+          pointerEvents: toolbarVisible ? "auto" : "none",
         }}
       >
           {commands.map(({ cmd, title, icon }) => {
