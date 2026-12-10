@@ -1426,7 +1426,8 @@ export function MenuPage({
               </div>
             </MenuAccordion>
 
-            <MenuAccordion title={getSchemaLabel(menuSchema, "Behavior")} hint={getSchemaHint(menuSchema)} open={openAcc === "behavior"} onToggle={() => setOpenAcc((p) => (p === "behavior" ? "" : "behavior"))}>
+            {config.menuStyle === "life" || config.menuStyle === "overview" ? (
+            <MenuAccordion title={getSchemaLabel(menuSchema, "Behavior")}hint={getSchemaHint(menuSchema)} open={openAcc === "behavior"} onToggle={() => setOpenAcc((p) => (p === "behavior" ? "" : "behavior"))}>
               <MenuCheckbox
                 id="menu-skip-submenu"
                 label={getSchemaLabel(getSchemaNode(menuSchema, "_skipSubmenuView"), "Skip submenu view")}
@@ -1446,6 +1447,7 @@ export function MenuPage({
                 />
               </div>
             </MenuAccordion>
+            ) : null}
           </div>
 
           <div className="mt-auto pt-6 w-full">
