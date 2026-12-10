@@ -303,7 +303,7 @@ export function NavigationPage({
   const [courseSchema, setCourseSchema] = useState<SetupSchemaNode | null>(null);
   const [configSchema, setConfigSchema] = useState<SetupSchemaNode | null>(null);
   // Single-open accordion: only one section expanded at a time; all collapsed on load.
-  const [openSection, setOpenSection] = useState<string>("");
+  const [openSection, setOpenSection] = useState<string>("start");
   const acc = (id: string) => ({
     open: openSection === id,
     onToggle: () => setOpenSection((s) => (s === id ? "" : id)),

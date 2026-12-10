@@ -107,7 +107,7 @@ import {
 } from "../../constants/structureDefaults";
 import { useAuth } from "../../context/AuthContext";
 import { getSchemaHint, getSchemaLabel, getSchemaNode } from "../../helpers/setupInfoSchema";
-import { ON_SCREEN_CLASS_LABELS, getOnScreenClassLabel, getOnScreenClassOptions, resolveOnScreenInheritance, serializeOnScreenSettings, type GlobalOnScreenConfig, type OnScreenLevel, type OnScreenSettings } from "../../helpers/onScreenSettings";
+import { ON_SCREEN_CLASS_LABELS, getEffectiveOnScreen, toLocalOnScreen, getOnScreenClassLabel, getOnScreenClassOptions, resolveOnScreenInheritance, serializeOnScreenSettings, type GlobalOnScreenConfig, type OnScreenLevel, type OnScreenSettings } from "../../helpers/onScreenSettings";
 
 interface PreviewBuildResponse {
   success?: boolean;
@@ -3466,6 +3466,16 @@ export default function CourseEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId]);
 
+  // Effective on-screen values for one item: the theme default for its level
+  // when the item has no local class, otherwise the item's own settings.
+  // Edits are applied on top of these and saved as a local override.
+  const effOnScreen = (level: OnScreenLevel, local?: OnScreenSettings) =>
+    getEffectiveOnScreen(courseOnScreenDefaults, local, level);
+  const withOnScreen = (level: OnScreenLevel, local: OnScreenSettings | undefined, patch: OnScreenSettings): OnScreenSettings => ({
+    ...toLocalOnScreen(effOnScreen(level, local)),
+    ...patch,
+  });
+
   const [menuPageCreated, setMenuPageCreated] = useState(false);
   const [menuSelected, setMenuSelected] = useState(false);
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
@@ -4700,6 +4710,28 @@ export default function CourseEditor({
          margin math on either side that could overflow past 100% width. */
       .adapt-authoring-editing-active .component__container {
         gap: 16px !important;
+      }
+
+      /* Flipcard items are float:left with absolutely positioned faces
+         (z-index 110). A float doesn't contribute to its parent's height, so
+         when the hover title/label above it is injected or resized (e.g.
+         while just scrolling with the cursor resting over the canvas), the
+         image is not pushed with the header and paints over the title.
+         flow-root makes the widget contain its floats and clear: both keeps
+         it from rising beside/over the header; the header gets its own
+         stacking level above the faces. */
+      .component__widget {
+        display: flow-root;
+        clear: both;
+        position: relative;
+        z-index: 0;
+      }
+      .component__inner > [class*="__header"],
+      .component__inner > .component__title,
+      .component__inner > .component__body,
+      .component__inner > .component__instruction {
+        position: relative;
+        z-index: 1;
       }
 
       .adapt-authoring-selection-active .component__container:has(> .adapt-authoring-swap-positions-row) {
@@ -13384,21 +13416,18 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                               <TopicCheckbox
                                 label={getSchemaLabel(getContentFieldSchema("contentobject", "_onScreen", "_isEnabled"), "Enabled?")}
                                 hint={getSchemaHint(getContentFieldSchema("contentobject", "_onScreen", "_isEnabled"))}
-                                checked={asBoolean(page.onScreen?._isEnabled)}
-                                onChange={(checked) => updatePageData(page.id, { onScreen: { ...page.onScreen, _isEnabled: checked } })}
+                                checked={asBoolean(effOnScreen("page", page.onScreen)._isEnabled)}
+                                onChange={(checked) => updatePageData(page.id, { onScreen: withOnScreen("page", page.onScreen, { _isEnabled: checked }) })}
                               />
                               <div className="space-y-3">
                                 <TopicSelect
                                   label={getSchemaLabel(getContentFieldSchema("contentobject", "_onScreen", "_classes"), "Classes")}
                                   hint={getSchemaHint(getContentFieldSchema("contentobject", "_onScreen", "_classes"))}
-                                  value={asString(page.onScreen?._classes)}
+                                  value={asString(effOnScreen("page", page.onScreen)._classes)}
                                   onChange={(value) => updatePageData(page.id, {
-                                    onScreen: {
-                                      ...(page.onScreen ?? {}),
-                                      _classes: value,
-                                    },
+                                    onScreen: withOnScreen("page", page.onScreen, { _classes: value }),
                                   })}
-                                  options={getOnScreenClassOptions(courseTheme, page.onScreen?._classes)}
+                                  options={getOnScreenClassOptions(courseTheme, effOnScreen("page", page.onScreen)._classes)}
                                   optionLabels={ON_SCREEN_CLASS_LABELS}
                                   emptyOptionLabel=""
                                 />
@@ -13407,12 +13436,9 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                   label={getSchemaLabel(getContentFieldSchema("contentobject", "_onScreen", "_percentInviewVertical"), "Percent in view")}
                                   hint={getSchemaHint(getContentFieldSchema("contentobject", "_onScreen", "_percentInviewVertical"))}
                                   type="number"
-                                  value={String(asNumberOrEmpty(page.onScreen?._percentInviewVertical))}
+                                  value={String(asNumberOrEmpty(effOnScreen("page", page.onScreen)._percentInviewVertical))}
                                   onChange={(value) => updatePageData(page.id, {
-                                    onScreen: {
-                                      ...(page.onScreen ?? {}),
-                                      _percentInviewVertical: parseNumberishInput(value),
-                                    },
+                                    onScreen: withOnScreen("page", page.onScreen, { _percentInviewVertical: parseNumberishInput(value) }),
                                   })}
                                 />
                               </div>
@@ -13640,16 +13666,16 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                   <TopicCheckbox
                                     label={getSchemaLabel(getContentFieldSchema("article", "_onScreen", "_isEnabled"), "Enabled?")}
                                     hint={getSchemaHint(getContentFieldSchema("article", "_onScreen", "_isEnabled"))}
-                                    checked={asBoolean(article.onScreen?._isEnabled)}
-                                    onChange={(checked) => updateArticle(page!.id, article.id, { onScreen: { ...article.onScreen, _isEnabled: checked } })}
+                                    checked={asBoolean(effOnScreen("article", article.onScreen)._isEnabled)}
+                                    onChange={(checked) => updateArticle(page!.id, article.id, { onScreen: withOnScreen("article", article.onScreen, { _isEnabled: checked }) })}
                                   />
                                   <div className="space-y-3">
                                     <TopicSelect
                                       label={getSchemaLabel(getContentFieldSchema("article", "_onScreen", "_classes"), "Classes")}
                                       hint={getSchemaHint(getContentFieldSchema("article", "_onScreen", "_classes"))}
-                                      value={asString(article.onScreen?._classes)}
-                                      onChange={(value) => updateArticle(page!.id, article.id, { onScreen: { ...(article.onScreen ?? {}), _classes: value } })}
-                                      options={getOnScreenClassOptions(courseTheme, article.onScreen?._classes)}
+                                      value={asString(effOnScreen("article", article.onScreen)._classes)}
+                                      onChange={(value) => updateArticle(page!.id, article.id, { onScreen: withOnScreen("article", article.onScreen, { _classes: value }) })}
+                                      options={getOnScreenClassOptions(courseTheme, effOnScreen("article", article.onScreen)._classes)}
                                       optionLabels={ON_SCREEN_CLASS_LABELS}
                                       emptyOptionLabel=""
                                     />
@@ -13658,8 +13684,8 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                       label={getSchemaLabel(getContentFieldSchema("article", "_onScreen", "_percentInviewVertical"), "Percent in view")}
                                       hint={getSchemaHint(getContentFieldSchema("article", "_onScreen", "_percentInviewVertical"))}
                                       type="number"
-                                      value={String(asNumberOrEmpty(article.onScreen?._percentInviewVertical))}
-                                      onChange={(value) => updateArticle(page!.id, article.id, { onScreen: { ...(article.onScreen ?? {}), _percentInviewVertical: parseNumberishInput(value) } })}
+                                      value={String(asNumberOrEmpty(effOnScreen("article", article.onScreen)._percentInviewVertical))}
+                                      onChange={(value) => updateArticle(page!.id, article.id, { onScreen: withOnScreen("article", article.onScreen, { _percentInviewVertical: parseNumberishInput(value) }) })}
                                     />
                                   </div>
                                 </TopicNestedAccordion>
@@ -13881,16 +13907,16 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                   <TopicCheckbox
                                     label={getSchemaLabel(getContentFieldSchema("block", "_onScreen", "_isEnabled"), "Enabled?")}
                                     hint={getSchemaHint(getContentFieldSchema("block", "_onScreen", "_isEnabled"))}
-                                    checked={asBoolean(block.onScreen?._isEnabled)}
-                                    onChange={(checked) => updateBlock(page!.id, article!.id, block.id, { onScreen: { ...block.onScreen, _isEnabled: checked } })}
+                                    checked={asBoolean(effOnScreen("block", block.onScreen)._isEnabled)}
+                                    onChange={(checked) => updateBlock(page!.id, article!.id, block.id, { onScreen: withOnScreen("block", block.onScreen, { _isEnabled: checked }) })}
                                   />
                                   <div className="space-y-3">
                                     <TopicSelect
                                       label={getSchemaLabel(getContentFieldSchema("block", "_onScreen", "_classes"), "Classes")}
                                       hint={getSchemaHint(getContentFieldSchema("block", "_onScreen", "_classes"))}
-                                      value={asString(block.onScreen?._classes)}
-                                      onChange={(value) => updateBlock(page!.id, article!.id, block.id, { onScreen: { ...(block.onScreen ?? {}), _classes: value } })}
-                                      options={getOnScreenClassOptions(courseTheme, block.onScreen?._classes)}
+                                      value={asString(effOnScreen("block", block.onScreen)._classes)}
+                                      onChange={(value) => updateBlock(page!.id, article!.id, block.id, { onScreen: withOnScreen("block", block.onScreen, { _classes: value }) })}
+                                      options={getOnScreenClassOptions(courseTheme, effOnScreen("block", block.onScreen)._classes)}
                                       optionLabels={ON_SCREEN_CLASS_LABELS}
                                       emptyOptionLabel=""
                                     />
@@ -13899,8 +13925,8 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                       label={getSchemaLabel(getContentFieldSchema("block", "_onScreen", "_percentInviewVertical"), "Percent in view")}
                                       hint={getSchemaHint(getContentFieldSchema("block", "_onScreen", "_percentInviewVertical"))}
                                       type="number"
-                                      value={String(asNumberOrEmpty(block.onScreen?._percentInviewVertical))}
-                                      onChange={(value) => updateBlock(page!.id, article!.id, block.id, { onScreen: { ...(block.onScreen ?? {}), _percentInviewVertical: parseNumberishInput(value) } })}
+                                      value={String(asNumberOrEmpty(effOnScreen("block", block.onScreen)._percentInviewVertical))}
+                                      onChange={(value) => updateBlock(page!.id, article!.id, block.id, { onScreen: withOnScreen("block", block.onScreen, { _percentInviewVertical: parseNumberishInput(value) }) })}
                                     />
                                   </div>
                                 </TopicNestedAccordion>
@@ -13950,6 +13976,8 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                           const componentProperties = asRecord(component.settings.properties);
                           const behaviourSchema = componentBehaviourSchemas[(component.settings.componentKey || "").toLowerCase()];
                           const isCopied = copiedComponentId === component.id;
+                          const isTalkComponent = (component.settings.componentKey || "").toLowerCase() === "talk";
+                          const talkAnimation = asRecord(componentProperties._animation);
 
                           return (
                             <div className="flex flex-col gap-2.5">
@@ -14013,7 +14041,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                   const fieldKeys = filterVisibleBehaviourFieldKeys(
                                     Object.keys(behaviourSchema).filter((key) => {
                                       const fieldSchema = behaviourSchema[key] as BehaviourFieldSchema;
-                                      return fieldSchema && !fieldSchema.editorOnly && !COMPONENT_BEHAVIOUR_EXCLUDED_FIELDS.has(key);
+                                      return fieldSchema && !fieldSchema.editorOnly && !COMPONENT_BEHAVIOUR_EXCLUDED_FIELDS.has(key) && !(isTalkComponent && key === "_animation");
                                     }),
                                     componentBehaviourContext
                                   );
@@ -14108,16 +14136,16 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                   <TopicCheckbox
                                     label={getSchemaLabel(getContentFieldSchema("component", "_onScreen", "_isEnabled"), "Enabled?")}
                                     hint={getSchemaHint(getContentFieldSchema("component", "_onScreen", "_isEnabled"))}
-                                    checked={asBoolean(component.onScreen?._isEnabled)}
-                                    onChange={(checked) => updateComponent(page.id, article.id, block.id, component.id, { onScreen: { ...component.onScreen, _isEnabled: checked } })}
+                                    checked={asBoolean(effOnScreen("component", component.onScreen)._isEnabled)}
+                                    onChange={(checked) => updateComponent(page.id, article.id, block.id, component.id, { onScreen: withOnScreen("component", component.onScreen, { _isEnabled: checked }) })}
                                   />
                                   <div className="space-y-3">
                                     <TopicSelect
                                       label={getSchemaLabel(getContentFieldSchema("component", "_onScreen", "_classes"), "Classes")}
                                       hint={getSchemaHint(getContentFieldSchema("component", "_onScreen", "_classes"))}
-                                      value={asString(component.onScreen?._classes)}
-                                      onChange={(value) => updateComponent(page.id, article.id, block.id, component.id, { onScreen: { ...(component.onScreen ?? {}), _classes: value } })}
-                                      options={getOnScreenClassOptions(courseTheme, component.onScreen?._classes)}
+                                      value={asString(effOnScreen("component", component.onScreen)._classes)}
+                                      onChange={(value) => updateComponent(page.id, article.id, block.id, component.id, { onScreen: withOnScreen("component", component.onScreen, { _classes: value }) })}
+                                      options={getOnScreenClassOptions(courseTheme, effOnScreen("component", component.onScreen)._classes)}
                                       optionLabels={ON_SCREEN_CLASS_LABELS}
                                       emptyOptionLabel=""
                                     />
@@ -14126,11 +14154,35 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                       label={getSchemaLabel(getContentFieldSchema("component", "_onScreen", "_percentInviewVertical"), "Percent in view")}
                                       hint={getSchemaHint(getContentFieldSchema("component", "_onScreen", "_percentInviewVertical"))}
                                       type="number"
-                                      value={String(asNumberOrEmpty(component.onScreen?._percentInviewVertical))}
-                                      onChange={(value) => updateComponent(page.id, article.id, block.id, component.id, { onScreen: { ...(component.onScreen ?? {}), _percentInviewVertical: parseNumberishInput(value) } })}
+                                      value={String(asNumberOrEmpty(effOnScreen("component", component.onScreen)._percentInviewVertical))}
+                                      onChange={(value) => updateComponent(page.id, article.id, block.id, component.id, { onScreen: withOnScreen("component", component.onScreen, { _percentInviewVertical: parseNumberishInput(value) }) })}
                                     />
                                   </div>
                                 </TopicNestedAccordion>
+                                {isTalkComponent && (
+                                  <TopicNestedAccordion title="Animation">
+                                    <TopicTextInput
+                                      label="Transition duration (ms)"
+                                      hint="Length in milliseconds of the animation that brings each message into view."
+                                      type="number"
+                                      value={String(asNumberOrEmpty(talkAnimation._transitionDuration ?? 2000))}
+                                      onChange={(value) => {
+                                        const parsed = parseNumberishInput(value);
+                                        updateComponentBehaviourProperty(page.id, article.id, block.id, component.id, "_animation._transitionDuration", parsed === "" ? "" : Math.max(0, parsed));
+                                      }}
+                                    />
+                                    <TopicTextInput
+                                      label="Percent in view"
+                                      hint="Percentage (0-100) of a message that must be in view before it animates in."
+                                      type="number"
+                                      value={String(asNumberOrEmpty(talkAnimation._percentInView ?? 33))}
+                                      onChange={(value) => {
+                                        const parsed = parseNumberishInput(value);
+                                        updateComponentBehaviourProperty(page.id, article.id, block.id, component.id, "_animation._percentInView", parsed === "" ? "" : Math.min(100, Math.max(0, parsed)));
+                                      }}
+                                    />
+                                  </TopicNestedAccordion>
+                                )}
                               </TopicAccordion>
 
                               <TopicAccordion title="Advanced Settings" open={!!openComponentAccordions.advanced} onToggle={(triggerEl) => toggleComponentAccordion("advanced", triggerEl)}>

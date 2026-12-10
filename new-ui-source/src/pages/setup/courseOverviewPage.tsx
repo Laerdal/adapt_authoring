@@ -8,6 +8,7 @@ import {
   type UserSummary,
 } from "../../api/adaptAuthoring";
 import { usePageLoader } from "../../hooks";
+import { useAuth } from "@/context/AuthContext";
 import type { AssetPickerRequest } from "../../types/assetPicker";
 import { BasicRichTextEditor, isEditorEmpty, InfoFieldLabel } from "../../components/common";
 import { isSafeLanguageCode } from "../../api/adaptAuthoring";
@@ -118,6 +119,12 @@ export function CourseOverviewPage({
   const [selectedLanguageOption, setSelectedLanguageOption] = useState("");
 
   // Collaboration — wired to _isShared and _shareWithUsers on the engine
+  const { user: currentUser } = useAuth();
+  const currentUserEmail = currentUser?.email?.trim().toLowerCase() ?? "";
+  const isCurrentUser = (u: { _id: string; email: string }) =>
+    (!!currentUser && u._id === currentUser._id) ||
+    (!!currentUserEmail && u.email.trim().toLowerCase() === currentUserEmail);
+  const SELF_SHARE_ERROR = "You cannot share a course with yourself.";
   const [shareMode, setShareMode] = useState<"all" | "specific">("specific");
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [emailInput, setEmailInput] = useState("");
@@ -268,7 +275,7 @@ export function CourseOverviewPage({
         const filteredUsers = users.filter((u) => !existingUserIds.has(u._id));
         setEmailSuggestions(filteredUsers);
         setShowEmailSuggestions(true);
-        setActiveEmailSuggestionIndex(filteredUsers.length ? 0 : -1);
+        setActiveEmailSuggestionIndex(filteredUsers.findIndex((u) => !isCurrentUser(u)));
       } catch {
         if (emailSearchRequestIdRef.current !== requestId) return;
         setEmailSuggestions([]);
@@ -287,6 +294,10 @@ export function CourseOverviewPage({
   }, [emailInput, shareMode, collaborators, emailInputFocused]);
 
   function addCollaborator(user: UserSummary) {
+    if (isCurrentUser(user)) {
+      setEmailError(SELF_SHARE_ERROR);
+      return;
+    }
     if (collaborators.find((c) => c.userId === user._id || c.email.toLowerCase() === user.email.toLowerCase())) {
       setEmailError("This user is already in the list.");
       return;
@@ -318,11 +329,14 @@ export function CourseOverviewPage({
   async function handleAddEmail() {
     const email = emailInput.trim();
     if (!email) return;
+    if (currentUserEmail && email.toLowerCase() === currentUserEmail) {
+      setEmailError(SELF_SHARE_ERROR);
+      return;
+    }
     if (showEmailSuggestions && activeEmailSuggestionIndex >= 0 && emailSuggestions[activeEmailSuggestionIndex]) {
       handleSelectEmailSuggestion(emailSuggestions[activeEmailSuggestionIndex]);
       return;
     }
-
     if (collaborators.find((c) => c.email.toLowerCase() === email.toLowerCase())) {
       setEmailError("This user is already in the list.");
       return;
@@ -512,6 +526,16 @@ export function CourseOverviewPage({
     });
   }
 
+  function stepSuggestion(prev: number, dir: 1 | -1) {
+    const n = emailSuggestions.length;
+    let i = prev;
+    for (let k = 0; k < n; k++) {
+      i = (i + dir + n) % n;
+      if (!isCurrentUser(emailSuggestions[i])) return i;
+    }
+    return -1;
+  }
+
   function handleEmailInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Backspace" && !emailInput.trim() && collaborators.length > 0) {
       e.preventDefault();
@@ -521,13 +545,13 @@ export function CourseOverviewPage({
     if (e.key === "ArrowDown") {
       if (!showEmailSuggestions || emailSuggestions.length === 0) return;
       e.preventDefault();
-      setActiveEmailSuggestionIndex((prev) => (prev + 1) % emailSuggestions.length);
+      setActiveEmailSuggestionIndex((prev) => stepSuggestion(prev, 1));
       return;
     }
     if (e.key === "ArrowUp") {
       if (!showEmailSuggestions || emailSuggestions.length === 0) return;
       e.preventDefault();
-      setActiveEmailSuggestionIndex((prev) => (prev <= 0 ? emailSuggestions.length - 1 : prev - 1));
+      setActiveEmailSuggestionIndex((prev) => stepSuggestion(prev, -1));
       return;
     }
     if (e.key === "Escape") {
@@ -1048,30 +1072,36 @@ export function CourseOverviewPage({
                     </div>
                   ) : (
                     emailSuggestions.map((user, index) => {
-                      const isActive = index === activeEmailSuggestionIndex;
+                      const isSelf = isCurrentUser(user);
+                      const isActive = !isSelf && index === activeEmailSuggestionIndex;
                       return (
                         <button
                           key={user._id}
                           type="button"
+                          disabled={isSelf}
+                          aria-disabled={isSelf}
+                          title={isSelf ? SELF_SHARE_ERROR : undefined}
                           onMouseDown={(event) => {
                             event.preventDefault();
+                            if (isSelf) return;
                             handleSelectEmailSuggestion(user);
                           }}
-                          onMouseEnter={() => setActiveEmailSuggestionIndex(index)}
+                          onMouseEnter={() => { if (!isSelf) setActiveEmailSuggestionIndex(index); }}
                           style={{
                             width: "100%",
                             textAlign: "left",
                             border: "none",
                             background: isActive ? "var(--life-primary-020)" : "#ffffff",
                             padding: "10px 12px",
-                            cursor: "pointer",
+                            cursor: isSelf ? "not-allowed" : "pointer",
+                            opacity: isSelf ? 0.5 : 1,
                             display: "flex",
                             flexDirection: "column",
                             gap: 2,
                           }}
                         >
                           <span style={{ fontFamily: '"Lato", sans-serif', fontSize: 13, fontWeight: 700, color: "var(--life-base-black)" }}>
-                            {user.email}
+                            {user.email}{isSelf ? " (you)" : ""}
                           </span>
                           {(user.firstName || user.lastName) && (
                             <span style={{ fontFamily: '"Lato", sans-serif', fontSize: 12, color: "var(--life-neutral-400)" }}>
