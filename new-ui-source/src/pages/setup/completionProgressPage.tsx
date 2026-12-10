@@ -1079,7 +1079,7 @@ export function CompletionProgressPage({
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
   type Section = "completionRules" | "completionFeedback" | "resumeBookmarking" | "progressIndicators" | "timeEstimate";
-  const [openSection, setOpenSection] = useState<Section | "">("");
+  const [openSection, setOpenSection] = useState<Section | "">("completionRules");
   const acc = (id: Section) => ({
     open: openSection === id,
     onToggle: () => setOpenSection((s) => (s === id ? "" : id)),

@@ -976,7 +976,7 @@ export function TrackingAnalyticsPage({
   pendingNavigation?: string | null;
   onPendingNavigationHandled?: () => void;
 }) {
-  const [openAccordion, setOpenAccordion] = useState<"tracking" | "analytics" | "">("");
+  const [openAccordion, setOpenAccordion] = useState<"tracking" | "analytics" | "">("tracking");
   const toggleAccordion = (accordion: "tracking" | "analytics") => {
     setOpenAccordion((current) => (current === accordion ? "" : accordion));
   };
