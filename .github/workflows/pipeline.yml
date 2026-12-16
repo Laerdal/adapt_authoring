@@ -289,20 +289,24 @@ jobs:
           for s in $st; do [ "$s" = Success ] || { echo "Deploy failed: $st"; exit 1; }; done
 
   # Runs after a successful deploy and NEVER fails the pipeline: every path exits 0 and reports through `result`
-  # (shown in the Teams card). It dispatches only the @smoke suite (smoke.yml); the full regression stays in QA's own workflows.
+  # (shown in the Teams card). It starts the SANITY tier of the E2E repo (tier.yml on its main branch: the @smoke set plus the engine's
+  # components stage, about 15 minutes) against the instance that was just deployed. The nightly regression and the release tier stay
+  # in the E2E repo's own workflows. Only the dev environment is wired; other environments are added when their pipeline is switched on.
   # Needs secret STUDIO_E2E_TOKEN (dispatch + read on the E2E repo); without it the job reports "skipped".
   e2e:
     needs: [resolve, deploy]
-    if: needs.deploy.result == 'success' && !inputs.dry_run
+    if: needs.deploy.result == 'success' && !inputs.dry_run && needs.resolve.outputs.env == 'dev'
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     outputs:
       result: ${{ steps.run.outputs.result }}
       url: ${{ steps.run.outputs.url }}
     env:
       E2E_REPO: Laerdal-Medical/adapt-studio-e2e-test
-      E2E_WORKFLOW: smoke.yml
+      E2E_WORKFLOW: tier.yml
       E2E_REF: main
+      E2E_TIER: sanity
+      E2E_INSTANCE: ${{ needs.resolve.outputs.env }}
       GH_TOKEN: ${{ secrets.STUDIO_E2E_TOKEN }}
     steps:
       - id: run
@@ -311,7 +315,8 @@ jobs:
           [ -n "${GH_TOKEN:-}" ] || out "skipped (STUDIO_E2E_TOKEN not set)"
 
           since=$(date -u -d '1 minute ago' +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run "$E2E_WORKFLOW" --repo "$E2E_REPO" --ref "$E2E_REF" || out "could not start E2E"
+          gh workflow run "$E2E_WORKFLOW" --repo "$E2E_REPO" --ref "$E2E_REF" \
+            -f tier="$E2E_TIER" -f instance="$E2E_INSTANCE" -f trigger="adapt-pipeline@${GITHUB_SHA::7}" || out "could not start E2E"
 
           id=""
           for _ in $(seq 1 30); do
@@ -323,17 +328,19 @@ jobs:
           [ -n "$id" ] || out "could not find the E2E run"
           url="https://github.com/$E2E_REPO/actions/runs/$id"
 
-          for _ in $(seq 1 90); do # up to 30 min (smoke times out at 20 min, plus queueing on the shared DEV instance)
+          for _ in $(seq 1 135); do # up to 45 min (sanity times out at 30 min, plus queueing on the shared DEV instance)
             read -r status conclusion < <(gh run view "$id" --repo "$E2E_REPO" --json status,conclusion \
               --jq '"\(.status) \(.conclusion)"') || true
             [ "${status:-}" = completed ] && break
             sleep 20
           done
-          [ "${status:-}" = completed ] || out "still running after 30 min" "$url"
+          [ "${status:-}" = completed ] || out "still running after 45 min" "$url"
           if [ "$conclusion" = success ]; then out passed "$url"; else out "failed ($conclusion)" "$url"; fi
 
+  # The deploy card goes out as soon as the deploy is done. The E2E result follows in its own message (notify-e2e below), so a
+  # 15 to 45 minute test run never holds the deploy notice back.
   notify:
-    needs: [resolve, build, test-backend, test-new-ui, deploy, e2e]
+    needs: [resolve, build, test-backend, test-new-ui, deploy]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-22.04
     timeout-minutes: 5
@@ -349,8 +356,7 @@ jobs:
           T_UI: ${{ needs.test-new-ui.result }}
           DETAIL: ${{ needs.deploy.outputs.detail }}
           DRY: ${{ inputs.dry_run }}
-          E2E: ${{ needs.e2e.outputs.result || 'not run' }}
-          E2E_URL: ${{ needs.e2e.outputs.url }}
+          E2E_EXPECTED: ${{ needs.deploy.result == 'success' && needs.resolve.outputs.env == 'dev' && !inputs.dry_run }}
           R: ${{ toJson(needs.resolve.outputs) }}
           TRIGGER: ${{ inputs.trigger || github.actor }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -368,7 +374,7 @@ jobs:
           elif [ "$DEPLOY" = success ] && [ "${DRY:-}" = true ]; then T="🧪 Dry-run OK (instance unchanged)"
           elif [ "$DEPLOY" = success ]; then T="✅ Deployed"
           else T="📦 Built (deploy not run)"; fi
-          jq -nc --arg t "$T" --arg run "$RUN_URL" --arg trig "$TRIGGER" --arg tests "$TESTS" --arg e2e "$E2E" --arg e2eurl "$E2E_URL" \
+          jq -nc --arg t "$T" --arg run "$RUN_URL" --arg trig "$TRIGGER" --arg tests "$TESTS" --arg e2eexp "$E2E_EXPECTED" \
             --arg what "$WHAT" --arg detail "${DETAIL:-}" \
             --argjson r "$R" '((if $what != "" then [{title: "What failed", value: $what}] else [] end)
               + (if $what != "" and $detail != "" then [{title: "Reason from the server", value: $detail}] else [] end)) as $extra | {
@@ -383,8 +389,38 @@ jobs:
                   {title: "framework-plugins", value: $r.framework_plugins_sha[0:7]},
                   {title: "cdn-deploy-cli", value: $r.cdn_cli_sha[0:7]},
                   {title: "Tests (backend/UI)", value: $tests},
-                  {title: "Smoke tests (non-blocking)", value: $e2e},
+                  {title: "E2E sanity", value: (if $e2eexp == "true" then "started, the result follows in a second message" else "not run" end)},
                   {title: "Triggered by", value: $trig}])}],
-              actions: ([{type: "Action.OpenUrl", title: "Open run", url: $run}]
-                + (if $e2eurl != "" then [{type: "Action.OpenUrl", title: "Smoke report", url: $e2eurl}] else [] end))}}]}' \
+              actions: [{type: "Action.OpenUrl", title: "Open run", url: $run}]}}]}' \
+            | curl -fsS -X POST -H 'Content-Type: application/json' -d @- "$URL"
+
+  # The E2E result, in its own message. Informational: it never blocks or rolls back a deployment.
+  notify-e2e:
+    needs: [resolve, e2e]
+    if: always() && github.event_name != 'pull_request' && needs.e2e.result != 'skipped'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Teams card
+        env:
+          URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+          E2E: ${{ needs.e2e.outputs.result || 'not run' }}
+          E2E_URL: ${{ needs.e2e.outputs.url }}
+          R: ${{ toJson(needs.resolve.outputs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "${URL:-}" ] || { echo "TEAMS_WEBHOOK_URL not set, skipping"; exit 0; }
+          case "$E2E" in passed) T="✅ E2E sanity passed" ;; *) T="⚠️ E2E sanity: $E2E" ;; esac
+          jq -nc --arg t "$T" --arg run "$RUN_URL" --arg e2e "$E2E" --arg e2eurl "$E2E_URL" --argjson r "$R" '{
+            type: "message", attachments: [{contentType: "application/vnd.microsoft.card.adaptive", content: {
+              "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4",
+              body: [
+                {type: "TextBlock", weight: "Bolder", size: "Medium", text: "adapt-pipeline: \($t)"},
+                {type: "FactSet", facts: [
+                  {title: "Branch / env", value: "\($r.branch) → \($r.env)"},
+                  {title: "Release", value: $r.release_id},
+                  {title: "Result", value: $e2e},
+                  {title: "Note", value: "informational: it never blocks or rolls back a deployment"}]}],
+              actions: ([{type: "Action.OpenUrl", title: "Pipeline run", url: $run}]
+                + (if $e2eurl != "" then [{type: "Action.OpenUrl", title: "E2E report", url: $e2eurl}] else [] end))}}]}' \
             | curl -fsS -X POST -H 'Content-Type: application/json' -d @- "$URL"

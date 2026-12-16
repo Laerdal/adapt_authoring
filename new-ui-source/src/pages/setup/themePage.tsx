@@ -7,7 +7,7 @@ import { SaveChangesButton } from "./SaveChangesButton";
 import { SaveStatusToast } from "./SaveStatusToast";
 import { UnsavedChangesModal } from "./unsavedChangesModal";
 import { useUnsavedChangesNavigationGuard } from "./useUnsavedChangesNavigationGuard";
-import { ON_SCREEN_CLASS_OPTIONS } from "../../helpers/onScreenSettings";
+import { ON_SCREEN_CLASS_OPTIONS, getOnScreenClassLabel } from "../../helpers/onScreenSettings";
 import { updateCustomThemeSetting } from "./customThemeSettings";
 import { calcDesktopSizes } from "./customThemeTypography";
 
@@ -1400,7 +1400,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
   const [checkUnanswered, setCheckUnanswered] = useState(false);
   const [checkHideFeedback, setCheckHideFeedback] = useState(false);
   const [checkHidePartial, setCheckHidePartial] = useState(false);
-  const [activeAccordion, setActiveAccordion] = useState<string | null>(null);
+  const [activeAccordion, setActiveAccordion] = useState<string | null>("Configuration: Course");
   const [lifeCourseConfig, setLifeCourseConfig] = useState<LifeCourseConfig>(DEFAULT_LIFE_COURSE_CONFIG);
   const [lifeCourseConfigErrors, setLifeCourseConfigErrors] = useState<LifeCourseConfigErrors>(DEFAULT_LIFE_COURSE_CONFIG_ERRORS);
   const [lifeBlocksConfig, setLifeBlocksConfig] = useState<LifeBlocksConfig>(DEFAULT_LIFE_BLOCKS_CONFIG);
@@ -2127,7 +2127,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
                         Choose one option then select Submit.
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        {[{ label: 'Selected', color: secondaryColor }, { label: 'Correct', color: secondaryColor }, { label: 'Incorrect', color: secondaryColor }].map((opt) => (
+                        {[ { label: 'Correct', color: secondaryColor }, { label: 'Incorrect', color: secondaryColor }].map((opt) => (
                           <div
                             key={opt.label}
                             style={{
@@ -2422,14 +2422,6 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
       </div>
       <div className="flex-1 overflow-y-auto min-h-0">
       <div className="w-full px-6 py-6">
-      <div className="flex items-start justify-between mb-6">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--life-base-black)]">
-            Select Theme <span className="text-[var(--life-critical-500)]">*</span>
-          </h2>
-          <p className="text-sm text-[var(--life-neutral-300)] mt-0.5"> Changing the theme options will replace any unsaved selections you've made in the form below; make sure there's nothing you want to keep! </p>
-        </div>
-      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {THEMES.map((theme) => {
@@ -2826,7 +2818,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
           <div className="space-y-5">
             <p className="text-xs text-[var(--life-neutral-600)] leading-relaxed">
               These settings allow you to attach classes when content is within the browser viewport.
-              Supported classes include fade-in, fade-in-left, fade-in-right, fade-in-top, and fade-in-bottom.
+              Supported classes include fade-in, fade-in-left, fade-in-right, fade-in-top, fade-in-bottom, and Smooth Entrance.
               {" "}A configured local class uses that item's settings; an empty local class uses the course defaults.
               {" "}Use 1-100 for an explicit viewport percentage; the current framework treats 0 as 33%.
             </p>
@@ -2861,7 +2853,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
                           >
                             <option value="">Select a class</option>
                             {ON_SCREEN_CLASS_OPTIONS.filter((option) => option !== '').map((option) => (
-                              <option key={option} value={option}>{option}</option>
+                              <option key={option} value={option}>{getOnScreenClassLabel(option)}</option>
                             ))}
                           </select>
                         </div>

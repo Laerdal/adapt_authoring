@@ -138,7 +138,7 @@ export function loadCKEditor5In(targetWindow: Window): Promise<void> {
           SpecialCharactersLatin, SpecialCharactersMathematical, SpecialCharactersText,
           Strikethrough, Subscript, Superscript, TextTransformation,
           Table, TableCaption, TableCellProperties, TableProperties, TableToolbar,
-          Underline, Undo, Plugin, ButtonView
+          Underline, Undo, Plugin, ButtonView, toWidgetEditable
         } from 'https://cdn.ckeditor.com/ckeditor5/${CKEDITOR_VERSION}/ckeditor5.js';
 
         // "Samaritan Assistance" toolbar button — matches the old tool's
@@ -263,6 +263,63 @@ export function loadCKEditor5In(targetWindow: Window): Promise<void> {
           }
         }
 
+        // CKEditor 5's table model has no per-cell header flag: a cell is only
+        // written back as <th> when it sits in a heading row/column
+        // (headingRows / headingColumns). A <th> anywhere else (e.g. a row
+        // header with rowspan inside <tbody>, scope="rowgroup") silently
+        // becomes <td> on getData()/source toggle. This plugin remembers
+        // "this cell was a <th>" in a model attribute and writes it back as <th>.
+        class TableHeaderCellPlugin extends Plugin {
+          static get pluginName() { return 'TableHeaderCell'; }
+          static get requires() { return [Table]; }
+          init() {
+            const editor = this.editor;
+            editor.model.schema.extend('tableCell', { allowAttributes: ['isHeaderCell'] });
+
+            editor.conversion.for('upcast').add((dispatcher) => {
+              // Runs after the stock th -> tableCell converter.
+              dispatcher.on('element:th', (_event, data, conversionApi) => {
+                const cell = data.modelRange && data.modelRange.start.nodeAfter;
+                if (cell && cell.is('element', 'tableCell')) {
+                  conversionApi.writer.setAttribute('isHeaderCell', true, cell);
+                }
+              }, { priority: 'low' });
+
+              // Cells the stock logic already writes as <th> (heading rows /
+              // columns) don't need the flag; dropping it keeps toggling the
+              // heading row/column off behaving normally.
+              dispatcher.on('element:table', (_event, data, conversionApi) => {
+                const table = data.modelRange && data.modelRange.start.nodeAfter;
+                if (!table || !table.is('element', 'table')) return;
+                const headingRows = table.getAttribute('headingRows') || 0;
+                const headingColumns = table.getAttribute('headingColumns') || 0;
+                if (!headingRows && !headingColumns) return;
+                const tableUtils = editor.plugins.get('TableUtils');
+                for (const row of table.getChildren()) {
+                  if (!row.is('element', 'tableRow')) continue;
+                  for (const cell of row.getChildren()) {
+                    if (!cell.hasAttribute('isHeaderCell')) continue;
+                    const location = tableUtils.getCellLocation(cell);
+                    if (location && (location.row < headingRows || location.column < headingColumns)) {
+                      conversionApi.writer.removeAttribute('isHeaderCell', cell);
+                    }
+                  }
+                }
+              }, { priority: 'low' });
+            });
+
+            // Returning null for unflagged cells lets the stock converter run.
+            const headerCellView = (asWidget) => (modelElement, { writer }) => {
+              if (!modelElement.getAttribute('isHeaderCell')) return null;
+              return asWidget
+                ? toWidgetEditable(writer.createEditableElement('th'), writer)
+                : writer.createContainerElement('th');
+            };
+            editor.conversion.for('editingDowncast').elementToElement({ model: 'tableCell', view: headerCellView(true), converterPriority: 'high' });
+            editor.conversion.for('dataDowncast').elementToElement({ model: 'tableCell', view: headerCellView(false), converterPriority: 'high' });
+          }
+        }
+
         class BasicClipboardPastePlugin extends Plugin {
           init() {
             const editor = this.editor;
@@ -308,7 +365,8 @@ export function loadCKEditor5In(targetWindow: Window): Promise<void> {
           SpecialCharactersLatin, SpecialCharactersMathematical, SpecialCharactersText,
           Strikethrough, Subscript, Superscript, TextTransformation,
           Table, TableCaption, TableCellProperties, TableProperties, TableToolbar,
-          Underline, Undo, BasicClipboardPastePlugin, NarrowEditorPoweredByPlugin
+          Underline, Undo, BasicClipboardPastePlugin, NarrowEditorPoweredByPlugin,
+          TableHeaderCellPlugin
         ];
         window.CKEDITOR.instances = window.CKEDITOR.instances || [];
         window.CKEDITOR_LOADED = true;

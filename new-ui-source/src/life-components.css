@@ -357,7 +357,7 @@
   /* Card — states: default / hover / focus-within */
   .life-card {
     display: flex; flex-direction: column; background: var(--life-base-white);
-    border: 1px solid var(--life-color-border-subtle); border-radius: var(--radius-lg); box-shadow: var(--elevation-sm);
+    border: 1px solid var(--life-color-border-subtle); border-radius: var(--radius-xl); box-shadow: var(--elevation-sm);
     transition: box-shadow 120ms ease, border-color 120ms ease;
   }
   .life-card:hover { border-color: var(--life-primary-200); box-shadow: var(--elevation-md); }
