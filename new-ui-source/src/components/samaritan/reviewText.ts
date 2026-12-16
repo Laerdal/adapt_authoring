@@ -16,7 +16,11 @@ const COMPONENT_NAMES: Record<string, string> = {
   narrative: "narrative",
   accordion: "accordion",
   graphic: "image",
-  media: "media"
+  media: "media",
+  "laerdal-narrative": "narrative",
+  "laerdal-checklist": "checklist",
+  matching: "matching question",
+  sentenceOrdering: "ordering question"
 };
 
 export function componentName(component: unknown): string {

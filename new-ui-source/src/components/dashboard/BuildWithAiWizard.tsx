@@ -33,6 +33,7 @@ import { useDialogFocus } from "../common/useDialogFocus";
 import { actionDetail } from "../samaritan/actionDetail";
 import { describeAction, riskHeadline, riskMeaning, summarizePlan } from "../samaritan/reviewText";
 import { friendlyError } from "../samaritan/friendlyError";
+import { attachSourceImages, skippedImagesNote, type AttachOutcome, type PlacedImage } from "./sourceImages";
 import { proposeRequest, approvePlan, type SamaritanAction, type ApprovePlanResponse, type SourceUse } from "@/api/samaritan";
 
 interface Props {
@@ -152,6 +153,9 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
   const [reviewRiskReasons, setReviewRiskReasons] = useState<string[]>([]);
   const [reviewAssumptions, setReviewAssumptions] = useState<string[]>([]);
   const [result, setResult] = useState<ApprovePlanResponse | null>(null);
+  // Set when some of the pictures from the source file could not be added after approval.
+  const [addingImages, setAddingImages] = useState(false);
+  const [imageOutcome, setImageOutcome] = useState<AttachOutcome | null>(null);
 
   const courseIdRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -218,6 +222,18 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
     return `Source material (supporting material for the description; do not invent facts beyond it${truncated ? "; it was shortened to fit" : ""}.${coverage}):\n${text}`;
   }
 
+  const sourceImages = sources.flatMap((s) => s.images ?? []);
+  const skippedImages = sources.flatMap((s) => s.skippedImages ?? []);
+  // What will happen to the pictures in the attached file, said before the author approves.
+  const placedRefs = new Set((reviewActions ?? []).map((a) => (a.parameters as { sourceImageRef?: number }).sourceImageRef).filter((r): r is number => typeof r === "number"));
+  const unplaced = sourceImages.filter((i) => !placedRefs.has(i.ref));
+  const imagesNote = [
+    sourceImages.length ? `${placedRefs.size} of ${sourceImages.length} picture${sourceImages.length === 1 ? "" : "s"} from your file will be added to the course.` : "",
+    unplaced.length && sourceImages.length ? `${unplaced.length} ${unplaced.length === 1 ? "was" : "were"} not placed by Samaritan and can be added by hand in the editor.` : "",
+    skippedImagesNote(skippedImages)
+  ]
+    .filter(Boolean)
+    .join(" ");
   const sourcesReading = sources.some((s) => s.status === "reading");
   const hasReadySources = sources.some((s) => s.status === "ready");
 
@@ -345,7 +361,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
     setInfo(null);
     try {
       await syncTitle(courseIdRef.current, title);
-      const response = await proposeRequest({ courseId: courseIdRef.current, message: buildGenerationMessage() });
+      const response = await proposeRequest({ courseId: courseIdRef.current, message: buildGenerationMessage(), courseType, sourceImages: sourceImages.map(({ ref, alt }) => ({ ref, alt })) });
       if (response.status === "PLAN_PROPOSED") {
         setReviewRequestId(response.requestId);
         setReviewActions(response.plan.actions);
@@ -362,6 +378,25 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
       setError(friendlyError(err, "Couldn't reach Samaritan. Try again in a moment."));
     } finally {
       setBusy(false);
+    }
+  }
+
+  // The pictures Samaritan placed are still empty Graphic components: upload each file and fill it in.
+  async function placeSourceImages(response: ApprovePlanResponse): Promise<AttachOutcome | null> {
+    const refOf = new Map((reviewActions ?? []).map((a) => [a.actionId, (a.parameters as { sourceImageRef?: number }).sourceImageRef]));
+    const placed: PlacedImage[] = [];
+    for (const done of response.actions) {
+      const ref = refOf.get(done.actionId);
+      const image = sourceImages.find((i) => i.ref === ref);
+      const componentId = (done.executionResult as { componentId?: string } | undefined)?.componentId;
+      if (image && componentId) placed.push({ componentId, image });
+    }
+    if (!placed.length) return null;
+    setAddingImages(true);
+    try {
+      return await attachSourceImages(courseIdRef.current!, placed);
+    } finally {
+      setAddingImages(false);
     }
   }
 
@@ -382,7 +417,9 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
       }
       setResult(response);
       if (response.status === "completed" && courseIdRef.current) {
-        onComplete(courseIdRef.current);
+        const outcome = await placeSourceImages(response);
+        if (outcome && outcome.failed.length) setImageOutcome(outcome);
+        else onComplete(courseIdRef.current);
       }
     } catch (err) {
       setError(friendlyError(err, "The plan couldn't be applied. Check the course before trying again."));
@@ -477,7 +514,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         }`}
                       >
                         <span className="max-w-[220px] truncate" title={f.name}>{f.name}</span>
-                        <span className={f.status === "error" ? "max-w-[340px] whitespace-normal" : "text-[#9ca3af]"}>{f.status === "reading" ? "Reading..." : f.status === "error" ? f.error : "Ready"}</span>
+                        <span className={f.status === "error" ? "max-w-[340px] whitespace-normal" : "text-[#9ca3af]"}>{f.status === "reading" ? "Reading..." : f.status === "error" ? f.error : f.images?.length ? `Ready · ${f.images.length} picture${f.images.length === 1 ? "" : "s"}` : "Ready"}</span>
                         <button
                           type="button"
                           aria-label={`Remove ${f.name}`}
@@ -490,6 +527,14 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                     ))}
                   </ul>
                 )}
+                {sources.filter((f) => f.status === "ready" && (f.mostlyPictures || f.skippedImages?.length)).map((f) => (
+                  <p key={`pic-${f.id ?? f.name}`} className="px-5 pb-3 text-xs text-[#92400e]">
+                    {f.mostlyPictures
+                      ? `${f.name} is mostly pictures (${f.images?.length ?? 0}) with very little text. Samaritan can place them as images in the course but cannot read what is inside them, so describe the course in the description above. `
+                      : ""}
+                    {f.skippedImages?.length ? skippedImagesNote(f.skippedImages) : ""}
+                  </p>
+                ))}
                 {sourcesReading && (
                   <div className="px-5 pb-3" role="status">
                     <div className="h-1 w-full overflow-hidden rounded bg-[#e5e7eb]">
@@ -760,7 +805,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                 />
               </SettingCard>
 
-              <SettingCard label="Assessment required?" hint="Adds a final assessment page with multiple-choice questions.">
+              <SettingCard label="Assessment required?" hint="Adds a final assessment topic with multiple-choice questions.">
                 <RadioPills
                   cols={3}
                   value={assessmentLevel}
@@ -836,6 +881,12 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         </ul>
                       </div>
                     )}
+                    {imagesNote && (
+                      <div className="mb-3 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-xs text-[#92400e]">
+                        <p className="font-semibold">Pictures from your file</p>
+                        <p className="mt-0.5">{imagesNote}</p>
+                      </div>
+                    )}
                     <ul className="text-xs text-[#374151] max-h-64 overflow-y-auto flex flex-col gap-1">
                       {reviewActions.map((a) => (
                         <ActionReviewItem key={a.actionId} action={a} />
@@ -861,11 +912,21 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         disabled={busy}
                         className="px-5 py-2.5 text-sm font-semibold text-white bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 rounded-lg transition-colors"
                       >
-                        {busy ? "Creating course..." : "Approve plan"}
+                        {addingImages ? "Adding pictures..." : busy ? "Creating course..." : "Approve plan"}
                       </button>
                     </div>
                   </div>
                 </>
+              )}
+
+              {imageOutcome && imageOutcome.failed.length > 0 && (
+                <div className="px-4 py-3 rounded-lg bg-[#fffbeb] border border-[#fde68a] text-sm text-[#92400e]">
+                  <p className="font-semibold">The course was created, but {imageOutcome.failed.length} picture{imageOutcome.failed.length === 1 ? "" : "s"} could not be added.</p>
+                  <p className="mt-1 text-xs">{imageOutcome.failed.map((f) => `${f.label}: ${f.reason}`).join("; ")}. Add {imageOutcome.failed.length === 1 ? "it" : "them"} by hand in the editor.</p>
+                  <button type="button" onClick={() => courseIdRef.current && onComplete(courseIdRef.current)} className="mt-3 rounded-lg bg-[#2d6fa8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#245c8f]">
+                    Open the storyboard
+                  </button>
+                </div>
               )}
 
               {result && result.status !== "completed" && (

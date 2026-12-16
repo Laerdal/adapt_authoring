@@ -7,6 +7,7 @@
 import { importStoryboardDocument, type ImportFormat } from "@/api/adaptAuthoring";
 import { isDefaultSchemaTitle } from "@/components/storyboard/placeholderTitles";
 import { friendlyFileError } from "@/components/samaritan/friendlyError";
+import { findSourceImages, type FoundImages, type SkippedImage, type SourceImage } from "./sourceImages";
 
 export interface SourceFile {
   // Identifies one attachment, so a late response is matched to ITS entry and never
@@ -18,6 +19,11 @@ export interface SourceFile {
   status: "reading" | "ready" | "error";
   text: string;
   error?: string;
+  // Pictures found in the file that Samaritan may place, and those that could not be used.
+  images?: SourceImage[];
+  skippedImages?: SkippedImage[];
+  // True when the file is mostly pictures: it has pictures to place but too little text to base a course on.
+  mostlyPictures?: boolean;
 }
 
 // Keeps the prompt (and token cost) bounded no matter how large the upload is.
@@ -104,17 +110,24 @@ function inlineText(content: unknown): string {
   return inlineText(node.content);
 }
 
-export function blocksToPlainText(blocks: unknown[], depth = 0): string {
+export function blocksToPlainText(blocks: unknown[], depth = 0, found?: FoundImages): string {
   const lines: string[] = [];
   for (const block of blocks) {
     if (!block || typeof block !== "object") continue;
     const b = block as { type?: string; props?: { level?: number }; content?: unknown; children?: unknown[] };
+    const marker = found?.markers.get(block);
+    if (marker) {
+      lines.push(marker);
+      continue;
+    }
+    // An image's file name ("Chart.Png") is not text the author wrote.
+    if (found?.captionBlocks.has(block)) continue;
     const text = inlineText(b.content).trim();
     // The importer scaffolds a document with no text (a scanned PDF, for one) with
     // placeholder headings ("New Section", "New Content"). Those are not the author's words.
     const scaffold = b.type === "heading" && isDefaultSchemaTitle(text);
     if (text && !scaffold) lines.push(b.type === "heading" ? `${"#".repeat(Math.min(b.props?.level ?? 1, 3))} ${text}` : text);
-    if (Array.isArray(b.children) && b.children.length) lines.push(blocksToPlainText(b.children, depth + 1));
+    if (Array.isArray(b.children) && b.children.length) lines.push(blocksToPlainText(b.children, depth + 1, found));
   }
   return lines.filter(Boolean).join("\n");
 }
@@ -130,12 +143,18 @@ export async function readSourceFile(file: File): Promise<SourceFile> {
   if (invalid) return { name: file.name, key, status: "error", text: "", error: invalid };
   const format = formatFor(file.name);
   try {
-    const text = format ? blocksToPlainText((await importStoryboardDocument(format, file)).blocks ?? []) : (await file.text()).trim();
-    if (meaningfulLength(text) < MIN_SOURCE_CHARS) {
+    const blocks = format ? (await importStoryboardDocument(format, file)).blocks ?? [] : [];
+    const found = format ? findSourceImages(blocks) : undefined;
+    const text = format ? blocksToPlainText(blocks, 0, found) : (await file.text()).trim();
+    const images = found?.images ?? [];
+    const skippedImages = found?.skipped ?? [];
+    // Markers like [Image 3] are not words: they only count when pictures can be used.
+    const words = text.replace(/\[Image \d+[^\]]*\]/g, "");
+    if (meaningfulLength(words) < MIN_SOURCE_CHARS && !images.length) {
       const scanned = format === "pdf" ? " If it is a scanned PDF, its pages are images and can't be read. Attach a text-based version instead." : "";
       return { name: file.name, key, status: "error", text: "", error: `No readable text found in this file.${scanned}` };
     }
-    return { name: file.name, key, status: "ready", text };
+    return { name: file.name, key, status: "ready", text, images, skippedImages, mostlyPictures: images.length > 0 && meaningfulLength(words) < MIN_SOURCE_CHARS };
   } catch (err) {
     console.warn("[build-with-ai] source file could not be read:", err);
     return { name: file.name, key, status: "error", text: "", error: friendlyFileError(err, format ? KIND_BY_FORMAT[format] : "text") };
