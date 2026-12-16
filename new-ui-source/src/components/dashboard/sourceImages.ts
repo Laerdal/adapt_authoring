@@ -9,7 +9,7 @@
 import { apiClient } from "@/api/client";
 import { linkContentAsset, uploadAsset, type Asset } from "@/api/adaptAuthoring";
 
-// The whole file is already limited (see MAX_SOURCE_FILE_MB), so one picture is limited to a share of it.
+// The wizard sets no limit on the file, but one picture is limited so an upload stays quick and reliable.
 export const MAX_IMAGE_MB = 5;
 // Keeps the plan reviewable: every picture is one more change to check before approving.
 export const MAX_SOURCE_IMAGES = 20;

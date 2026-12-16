@@ -6,7 +6,7 @@
 // the real Samaritan endpoints and, unlike DAMS, keeps an explicit approval
 // step before anything is written (see the Review step below) - Samaritan
 // never writes without a human approving the exact plan first.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createCourse, createTopic, updateCourse } from "@/api/adaptAuthoring";
 import { apiClient } from "@/api/client";
 import {
@@ -134,7 +134,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
   const [courseType, setCourseType] = useState<CourseType>("knowledge");
   const [learningExperience, setLearningExperience] = useState<LearningExperience>("self_paced");
   const [courseLength, setCourseLength] = useState<CourseLength>("15_30");
-  const [contentSource, setContentSource] = useState<ContentSource>("sources_only");
+  const [contentSource, setContentSource] = useState<ContentSource>("sources_plus_research");
   const [assessmentLevel, setAssessmentLevel] = useState<AssessmentLevel>("none");
   const [interactivityLevel, setInteractivityLevel] = useState<InteractivityLevel>("moderate");
 
@@ -236,12 +236,24 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
     .join(" ");
   const sourcesReading = sources.some((s) => s.status === "reading");
   const hasReadySources = sources.some((s) => s.status === "ready");
+  // Without a file there is nothing for "Uploaded sources only" to draw on; with one, it is the
+  // default until the author chooses.
+  useEffect(() => {
+    if (!hasReadySources) setContentSource("sources_plus_research");
+    else if (!contentSourceTouched.current) setContentSource("sources_only");
+  }, [hasReadySources]);
+  const readySource = sources.find((s) => s.status === "ready" && s.blocks?.length);
 
   // The same request for the first draft and for Regenerate.
   function objectivesMessage(): string {
     return [
       `Draft learning objectives for a course about: ${description}`,
       sourceBlock(),
+      hasReadySources
+        ? contentSource === "sources_only"
+          ? "Content source: use ONLY the source material and the description for the objectives; add nothing that is not in them."
+          : "Content source: base the objectives on the source material and the description, and add accurate general knowledge where it has gaps."
+        : "",
       hasReadySources ? "Set sourceUse to say honestly whether the source material was usable for this description." : ""
     ]
       .filter(Boolean)
@@ -335,9 +347,6 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
   // Moving on to Course Setup: a level the description states outright is preselected,
   // unless the author has already chosen one themselves.
   function goToSetup() {
-    // Without a source file there is nothing for "uploaded sources only" to draw on, so
-    // the default follows whether one is attached, until the author chooses.
-    if (!contentSourceTouched.current) setContentSource(hasReadySources ? "sources_only" : "sources_plus_research");
     setStep(2);
   }
 
@@ -345,7 +354,8 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
     const lines = [
       `Create a course outline about: ${description}`,
       title.trim() ? `Course title: ${title.trim()}` : "",
-      sourceBlock(),
+      // With blocks, the whole file goes to Samaritan separately and is created as written.
+      readySource ? "" : sourceBlock(),
       objectives.length
         ? `Learning objectives (already approved by the user - use these exactly, do not invent new ones):\n${objectives.map((o) => `- ${o}`).join("\n")}`
         : "",
@@ -361,7 +371,13 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
     setInfo(null);
     try {
       await syncTitle(courseIdRef.current, title);
-      const response = await proposeRequest({ courseId: courseIdRef.current, message: buildGenerationMessage(), courseType, sourceImages: sourceImages.map(({ ref, alt }) => ({ ref, alt })) });
+      const response = await proposeRequest({
+        courseId: courseIdRef.current,
+        message: buildGenerationMessage(),
+        courseType,
+        sourceImages: sourceImages.map(({ ref, alt }) => ({ ref, alt })),
+        ...(readySource ? { sourceBlocks: readySource.blocks, sourceStrategy: contentSource, sourceFileName: readySource.name } : {})
+      });
       if (response.status === "PLAN_PROPOSED") {
         setReviewRequestId(response.requestId);
         setReviewActions(response.plan.actions);
@@ -580,6 +596,31 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   </button>
                 </div>
               </div>
+              <SettingCard
+                label="Content source strategy"
+                hint={
+                  hasReadySources
+                    ? contentSource === "sources_only"
+                      ? "The course is built from your file, with every part of it kept. Samaritan only arranges it and adds the checks you ask for. It adds no facts of its own."
+                      : "The course is built from your file, with every part of it kept, and Samaritan adds accurate content of its own around it."
+                    : "No source file is attached, so Samaritan will use its own knowledge of your topic. Attach a file above to use \"Uploaded sources only\"."
+                }
+              >
+                <RadioPills
+                  cols={2}
+                  value={contentSource}
+                  disabledValues={hasReadySources ? [] : ["sources_only"]}
+                  onChange={(v) => {
+                    contentSourceTouched.current = true;
+                    setContentSource(v);
+                  }}
+                  options={[
+                    { value: "sources_only", label: "Uploaded sources only" },
+                    { value: "sources_plus_research", label: "Uploaded sources + AI research" }
+                  ]}
+                />
+              </SettingCard>
+
               <div>
                 <label className="block text-sm font-bold text-[#111827] mb-1.5">
                   Course title <span className="font-normal text-[#6b7280]">(optional)</span>
@@ -621,7 +662,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         : "Your source file doesn't match the description, so it wasn't used."}
                   </p>
                   {sourceWarning.note && <p className="mt-0.5">{sourceWarning.note}</p>}
-                  <p className="mt-0.5">The objectives follow your description. To base them on the file, change the description to match it, or attach a different file, then go back and generate again.</p>
+                  <p className="mt-0.5">The objectives follow your description. The course content will still come from your file; to base the objectives on it too, change the description to match it, or attach a different file, then go back and generate again.</p>
                 </div>
               )}
               <div className="flex flex-col gap-2">
@@ -711,29 +752,6 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   }}
                   aria-label="Course title"
                   className="w-full px-3 py-2 text-sm border border-[#d1d5db] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent"
-                />
-              </SettingCard>
-
-              <SettingCard
-                label="Content source strategy"
-                hint={
-                  hasReadySources
-                    ? "Choose how much Samaritan should draw on beyond your inputs. Your description always comes first."
-                    : "No source file is attached, so Samaritan will use its own knowledge of your topic. Attach a file on the first step to use \"Uploaded sources only\"."
-                }
-              >
-                <RadioPills
-                  cols={2}
-                  value={contentSource}
-                  disabledValues={hasReadySources ? [] : ["sources_only"]}
-                  onChange={(v) => {
-                    contentSourceTouched.current = true;
-                    setContentSource(v);
-                  }}
-                  options={[
-                    { value: "sources_only", label: "Uploaded sources only" },
-                    { value: "sources_plus_research", label: "Uploaded sources + AI research" }
-                  ]}
                 />
               </SettingCard>
 

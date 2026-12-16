@@ -88,6 +88,11 @@ export function proposeRequest(params: {
   courseType?: string;
   /** Pictures found in the attached file (number + short description only; the files stay in the browser). */
   sourceImages?: Array<{ ref: number; alt: string }>;
+  /** The attached file as blocks; Samaritan creates the course from them (see sourceMaterial.ts). */
+  sourceBlocks?: unknown[];
+  /** "sources_only" or "sources_plus_research". */
+  sourceStrategy?: string;
+  sourceFileName?: string;
 }): Promise<ProposeResponse> {
   return apiClient.post<ProposeResponse>("/api/samaritan/propose", {
     courseId: params.courseId,
@@ -97,7 +102,10 @@ export function proposeRequest(params: {
     componentType: params.componentType,
     conversationHistory: params.conversationHistory,
     courseType: params.courseType,
-    sourceImages: params.sourceImages
+    sourceImages: params.sourceImages,
+    sourceBlocks: params.sourceBlocks,
+    sourceStrategy: params.sourceStrategy,
+    sourceFileName: params.sourceFileName
   });
 }
 
