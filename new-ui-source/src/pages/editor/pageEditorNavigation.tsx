@@ -207,9 +207,13 @@ export default function PageEditorNavigation({
                 onResetLeftPanelWidth();
               }
             }}
-            className={`group hidden md:flex absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none items-center justify-center outline-none ${isResizingLeftPanel ? "bg-[var(--life-primary-500)]/10" : ""}`}
+            className={`group hidden md:flex absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none items-center justify-center outline-none bg-transparent`}
           >
-            <span className={`h-12 w-1 rounded-full transition-colors ${isResizingLeftPanel ? "bg-[var(--life-primary-500)]" : "bg-[#94a3b8] group-hover:bg-[var(--life-primary-500)] group-focus-visible:bg-[var(--life-primary-500)]"}`} />
+            <span className="flex flex-col items-center gap-[3px]" aria-hidden="true">
+              <span className="h-[3px] w-[3px] rounded-full bg-black" />
+              <span className="h-[3px] w-[3px] rounded-full bg-black" />
+              <span className="h-[3px] w-[3px] rounded-full bg-black" />
+            </span>
           </div>
         </div>
       )}
