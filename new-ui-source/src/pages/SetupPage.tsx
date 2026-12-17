@@ -34,6 +34,8 @@ import { runExportSourceAction } from "../helpers/importExportHelper";
 import { PreflightValidatorPage } from "./setup/preflightValidatorPage";
 import PublishMenuButton from "../components/publish/PublishMenuButton";
 import PublishCourseDialog, { type PublishCoursePhase } from "../components/publish/PublishCourseDialog";
+import ExportPwaDialog from "../components/publish/ExportPwaDialog";
+import { usePwaExport } from "../hooks/usePwaExport";
 import ExportDialog from "../components/common/ExportDialog";
 import ErrorDialog from "../components/common/ErrorDialog";
 import { AssetManagementWorkspace } from "./AssetManagementPage";
@@ -2712,6 +2714,7 @@ function CourseCreationCenterContent() {
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [publishDialogPhase, setPublishDialogPhase] = useState<PublishCoursePhase | null>(null);
   const [publishResult, setPublishResult] = useState<{ zipName?: string; downloadUrl?: string; message?: string }>({});
+  const pwaExport = usePwaExport(courseId);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(NAV_GROUPS.map((group) => [group.id, true]))
   );
@@ -3086,6 +3089,7 @@ function CourseCreationCenterContent() {
               active={activeNav === "publish"}
               onSelectPreflight={() => handleNavigation("publish")}
               onSelectPublish={() => requestGuardedAction(openPublishDialog)}
+              onSelectExportPwa={() => requestGuardedAction(pwaExport.open)}
             />
             <button
               type="button"
@@ -3259,6 +3263,9 @@ function CourseCreationCenterContent() {
           onConfirm={() => void handleConfirmPublish()}
           onClose={closePublishDialog}
         />
+      )}
+      {pwaExport.state.phase && (
+        <ExportPwaDialog state={pwaExport.state} courseTitle={title} onConfirm={pwaExport.start} onClose={pwaExport.close} />
       )}
       <AiAssistant context="Course Creation Center" suggestions={[
         'How do I set up my course structure?',

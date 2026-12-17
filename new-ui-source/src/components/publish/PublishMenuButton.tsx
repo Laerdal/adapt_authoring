@@ -34,6 +34,8 @@ interface PublishMenuButtonProps {
   disabled?: boolean;
   onSelectPreflight: () => void;
   onSelectPublish: () => void;
+  /** Optional: when provided an "Export PWA" item (offline web app package) is shown. */
+  onSelectExportPwa?: () => void;
 }
 
 export default function PublishMenuButton({
@@ -41,6 +43,7 @@ export default function PublishMenuButton({
   disabled = false,
   onSelectPreflight,
   onSelectPublish,
+  onSelectExportPwa,
 }: PublishMenuButtonProps) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -88,6 +91,17 @@ export default function PublishMenuButton({
       subtitle: "Deploy to LMS / CDN",
       onSelect: onSelectPublish,
     },
+    ...(onSelectExportPwa
+      ? [
+          {
+            key: "export-pwa",
+            icon: "export-icon.svg",
+            label: "Export PWA",
+            subtitle: "Installable offline web app (zip)",
+            onSelect: onSelectExportPwa,
+          },
+        ]
+      : []),
   ];
 
   return (
