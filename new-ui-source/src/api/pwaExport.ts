@@ -1,7 +1,8 @@
 // Client for the "Export PWA" feature (server: lib/pwa/*).
-//   GET /api/pwa/export/:courseid           Server-Sent Events: `progress`* then `result` (or `server-error`)
-//   GET /api/pwa/download/:courseid/:jobid  the finished zip
-//   GET /api/pwa/analyze/:courseid          dry run, JSON report
+//   POST /api/pwa/export/:courseid                  starts a job -> { jobId }   (state-changing, so never a GET)
+//   GET  /api/pwa/export/:courseid/:jobid/events    Server-Sent Events of that job: `progress`* then `result` (or `server-error`)
+//   GET  /api/pwa/download/:courseid/:jobid         the finished zip
+//   POST /api/pwa/analyze/:courseid                 dry run, JSON report
 
 import { API_BASE_URL } from "@/utils/constants";
 import { apiClient } from "./client";
@@ -116,6 +117,18 @@ export function pwaExportUrl(courseId: string): string {
   return `${API_BASE_URL}/api/pwa/export/${encodeURIComponent(courseId)}`;
 }
 
+export function pwaExportEventsUrl(courseId: string, jobId: string): string {
+  return `${pwaExportUrl(courseId)}/${encodeURIComponent(jobId)}/events`;
+}
+
+/** Marker header required by the server on job-starting POSTs (a custom header cannot be sent cross-site). */
+const PWA_REQUEST_OPTIONS = { headers: { "X-Requested-With": "XMLHttpRequest" } };
+
+export type StartPwaJob = (courseId: string) => Promise<{ jobId: string }>;
+
+const defaultStartJob: StartPwaJob = (courseId) =>
+  apiClient.post<{ jobId: string }>(`/api/pwa/export/${encodeURIComponent(courseId)}`, undefined, PWA_REQUEST_OPTIONS);
+
 /** The server returns a root-relative downloadUrl; make it absolute against the API base when one is configured. */
 export function pwaDownloadUrl(courseId: string, jobId: string): string {
   return `${API_BASE_URL}/api/pwa/download/${encodeURIComponent(courseId)}/${encodeURIComponent(jobId)}`;
@@ -138,16 +151,22 @@ const defaultFactory: EventSourceFactory = (url) =>
   new EventSource(url, { withCredentials: true }) as unknown as EventSourceLike;
 
 /**
- * Starts an export and streams its progress. Returns a cancel function (closes the stream; the server job
- * itself keeps running to completion). The stream is closed as soon as a terminal event arrives, because
- * EventSource would otherwise auto-reconnect when the server ends the response and restart the job.
+ * Starts an export (POST) and then streams that job's progress (GET .../events). Returns a cancel function
+ * (closes the stream; the server job itself keeps running to completion). The stream is closed as soon as a
+ * terminal event arrives. Reconnecting EventSource connections are harmless: the events route only observes
+ * an existing job and never starts one.
  */
-export function startPwaExport(courseId: string, handlers: PwaExportHandlers, factory: EventSourceFactory = defaultFactory): () => void {
-  const source = factory(pwaExportUrl(courseId));
+export function startPwaExport(
+  courseId: string,
+  handlers: PwaExportHandlers,
+  factory: EventSourceFactory = defaultFactory,
+  startJob: StartPwaJob = defaultStartJob,
+): () => void {
   let finished = false;
+  let source: EventSourceLike | null = null;
   const finish = () => {
     finished = true;
-    source.close();
+    source?.close();
   };
   const handle = (name: string) => (event: MessageEvent) => {
     if (finished) return;
@@ -158,16 +177,25 @@ export function startPwaExport(courseId: string, handlers: PwaExportHandlers, fa
     if (parsed.type === "result") handlers.onResult(parsed.data);
     else handlers.onError(parsed.message);
   };
-  source.addEventListener("progress", handle("progress"));
-  source.addEventListener("result", handle("result"));
-  source.addEventListener("server-error", handle("server-error"));
-  source.onerror = () => {
-    if (finished) return;
-    finish();
-    handlers.onError(
-      "Could not start or continue the export. You may not have access to this course, another export may already be running, or the connection was lost.",
-    );
-  };
+  startJob(courseId).then(
+    ({ jobId }) => {
+      if (finished) return; // cancelled while the POST was in flight (the job still runs on the server)
+      source = factory(pwaExportEventsUrl(courseId, jobId));
+      source.addEventListener("progress", handle("progress"));
+      source.addEventListener("result", handle("result"));
+      source.addEventListener("server-error", handle("server-error"));
+      source.onerror = () => {
+        if (finished) return;
+        finish();
+        handlers.onError("The connection to the export was lost. The export may still be running on the server; try again in a moment.");
+      };
+    },
+    (error: unknown) => {
+      if (finished) return;
+      finished = true;
+      handlers.onError(error instanceof Error && error.message ? error.message : "Could not start the export.");
+    },
+  );
   return () => {
     if (!finished) finish();
   };
@@ -175,7 +203,7 @@ export function startPwaExport(courseId: string, handlers: PwaExportHandlers, fa
 
 /** Dry-run analysis (no downloads); resolves with the report. */
 export function analyzePwa(courseId: string): Promise<PwaReport> {
-  return apiClient.get<PwaReport>(`/api/pwa/analyze/${encodeURIComponent(courseId)}`);
+  return apiClient.post<PwaReport>(`/api/pwa/analyze/${encodeURIComponent(courseId)}`, undefined, PWA_REQUEST_OPTIONS);
 }
 
 /** The server returns a root-relative downloadUrl; prefix the API base when one is configured. */

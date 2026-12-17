@@ -2,9 +2,10 @@
 // Visual language mirrors PublishCourseDialog. The result view always shows the "Not available offline"
 // table (even when empty) so authors can see exactly what will not work without a connection.
 
-import { useEffect } from "react";
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { resolvePwaDownloadUrl, type PwaImpact } from "../../api/pwaExport";
 import type { PwaExportState, PwaStepState } from "../../hooks/usePwaExport";
+import { FOCUSABLE_SELECTOR, nextFocusIndex, tabLeavesDialog } from "../../helpers/focusTrap";
 
 const IMPACT_CLASS: Record<PwaImpact, string> = {
   high: "bg-[var(--life-critical-050)] text-[var(--life-critical-500)]",
@@ -73,6 +74,41 @@ export default function ExportPwaDialog({
   const result = state.result;
   const report = result?.report;
   const downloadUrl = resolvePwaDownloadUrl(result?.downloadUrl);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const isOpen = phase !== null;
+
+  // Move focus into the dialog when it opens and give it back to the element that opened it (the Publish
+  // menu item/button) when it closes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    return () => {
+      if (trigger && trigger.isConnected) trigger.focus();
+    };
+  }, [isOpen]);
+
+  // Each phase swaps the buttons; if the focused one was removed, keep focus inside the dialog.
+  useEffect(() => {
+    const root = dialogRef.current;
+    if (root && !root.contains(document.activeElement)) root.focus();
+  }, [phase]);
+
+  // aria-modal does not constrain focus by itself: wrap Tab / Shift+Tab inside the dialog.
+  function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab") return;
+    const root = dialogRef.current;
+    if (!root) return;
+    const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true",
+    );
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    if (!tabLeavesDialog(current, items.length, event.shiftKey)) return; // the browser moves focus within the dialog
+    event.preventDefault();
+    const next = nextFocusIndex(current, items.length, event.shiftKey);
+    if (next < 0) root.focus();
+    else items[next].focus();
+  }
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -91,7 +127,10 @@ export default function ExportPwaDialog({
       onMouseDown={running ? undefined : onClose}
     >
       <div
-        className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[90vh] overflow-hidden rounded-2xl bg-white shadow-2xl border border-[var(--life-neutral-100)] flex flex-col`}
+        ref={dialogRef}
+        tabIndex={-1}
+        onKeyDown={handleDialogKeyDown}
+        className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[90vh] overflow-hidden rounded-2xl bg-white shadow-2xl border border-[var(--life-neutral-100)] flex flex-col outline-none`}
         role="dialog"
         aria-modal="true"
         aria-label="Export PWA"
