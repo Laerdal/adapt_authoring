@@ -83,29 +83,73 @@ describe('Studio canvas nodes (model-first canvas)', function () {
     });
   });
 
+  describe('exportResults-era shape: nested settings are hoisted exactly like the live JSON', function () {
+    // Real dev data showed the live path hoists _extensions/themeSettings/menuSettings to the top level
+    // (flattenNestedObjects) BEFORE sanitizeCourseJSON. The nodes path must do the same via the SAME function.
+    const withExtensions = () => ({
+      _id: 'k9', _component: 'mcq', title: 'T', _answerSpecificFeedback: undefined,
+      _extensions: { _answerSpecificFeedback: { _isEnabled: true }, _other: { x: 1 } },
+      themeSettings: { _bg: 'red' },
+      properties: { _canShowFeedback: true }
+    });
+
+    it('live pipeline (flatten -> sanitize) and node pipeline (flatten -> toCanvasNode) give the same node', function (done) {
+      const liveRaw = clone(raw);
+      liveRaw.component = [canvasNode.flattenNestedObjects(withExtensions())];
+      OutputPlugin.prototype.sanitizeCourseJSON.call({ generateIncludesForConfig: (c, cb) => cb(null, []) }, 'preview', liveRaw, (err, full) => {
+        should.not.exist(err);
+        const node = canvasNode.toCanvasNode('component', canvasNode.flattenNestedObjects(withExtensions()), COURSE);
+        node.should.eql(full.component[0]);
+        node.should.not.have.property('_extensions');
+        node.should.not.have.property('themeSettings');
+        node._answerSpecificFeedback.should.eql({ _isEnabled: true });
+        node._canShowFeedback.should.equal(true);
+        done();
+      });
+    });
+
+    it('flattenNestedObjects never overwrites an existing top-level value', function () {
+      const doc = canvasNode.flattenNestedObjects({ _x: 'keep', _extensions: { _x: 'lose', _y: 'gain' } });
+      doc._x.should.equal('keep');
+      doc._y.should.equal('gain');
+    });
+  });
+
   describe('route contract (source level)', function () {
     const studio = read('routes/studio/index.js');
     const start = studio.indexOf("server.get('/studio/:tenant/:course/nodes'");
-    const handler = studio.slice(start, studio.indexOf('/* ----', start));
+    const handler = studio.slice(start, studio.indexOf('// PERF-GUARD:END studio-nodes', start));
+    const output = read('lib/outputmanager.js');
+    const assembler = output.slice(output.indexOf('getCourseNodesJSON = function'), output.indexOf('PERF-GUARD:END studio-nodes-assembler'));
 
     it('is registered before the greedy /studio/:tenant/:course/* route', function () {
       start.should.be.above(-1);
       start.should.be.below(studio.indexOf("server.get('/studio/:tenant/:course/*'"));
     });
 
-    it('NEVER reads the live-JSON cache: it must return what the preceding write stored', function () {
-      handler.should.not.match(/getSanitizedCourse|liveCache|getCourseJSON/);
-      handler.should.match(/db\.retrieve\(type,/);
+    it('delegates to the shared pipeline and NEVER reads the live-JSON cache: it must return what the preceding write stored', function () {
+      handler.should.match(/getCourseNodesJSON\(/);
+      handler.should.not.match(/getSanitizedCourse|liveCache|getCourseJSON|db\.retrieve/);
+      assembler.should.match(/getContentJson\(type, courseId, db,/);
+      assembler.should.match(/canvasNode\.toCanvasNode\(/);
+      assembler.should.not.match(/liveCache|getSanitizedCourse|getCourseJSON/);
     });
 
-    it('enforces the studio gate, the course permission and the course scope', function () {
-      handler.should.match(/StudioPermissionError/);
+    it('answers 401 without a session and 403 without permission (real statuses, not a 500)', function () {
+      handler.should.match(/!user\) return res\.status\(401\)/);
       handler.should.match(/hasCoursePermission\('\*'/);
-      handler.should.match(/_courseId: courseId, _id: \{ \$in: ids \}/);
+      handler.should.match(/status\(403\)/);
     });
 
-    it('validates and bounds the ids', function () {
-      handler.should.match(/\^\[0-9a-f\]\{24\}\$/);
+    it('is scoped to the course: getContentJson narrows by _courseId AND the requested ids', function () {
+      const getContentJson = output.slice(output.indexOf('function getContentJson('), output.indexOf('var flattenNestedObjects'));
+      getContentJson.should.match(/var criteria = \{ _courseId: courseId \}/);
+      getContentJson.should.match(/criteria\._id = \{ \$in: ids \}/);
+    });
+
+    it('validates the course id and bounds the ids', function () {
+      handler.should.match(/HEX24\.test\(courseId\)/);
+      handler.should.match(/ids\.every\(id => HEX24\.test\(id\)\)/);
       studio.should.match(/MAX_NODE_IDS = 100/);
     });
   });

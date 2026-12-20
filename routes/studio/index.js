@@ -18,7 +18,6 @@ const path = require('path');
 const util = require('util');
 const crypto = require('crypto');
 const fsx = require('fs-extra');
-const async = require('async');
 const database = require('../../lib/database');
 const canvasNode = require('../../lib/canvasNode');
 
@@ -483,8 +482,8 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
  * transform is lib/canvasNode.js - the same code sanitizeCourseJSON uses.
  * Registered before the greedy '/studio/:tenant/:course/*' route.
  * ------------------------------------------------------------------ */
-const NODE_TYPES = ['component', 'article', 'block', 'contentobject'];
 const MAX_NODE_IDS = 100;
+const HEX24 = /^[0-9a-f]{24}$/i;
 
 server.get('/studio/:tenant/:course/nodes', (req, res, next) => {
   const tenantId = req.params.tenant;
@@ -492,33 +491,28 @@ server.get('/studio/:tenant/:course/nodes', (req, res, next) => {
   const user = usermanager.getCurrentUser();
   const masterTenantId = configuration.getConfig('masterTenantID');
 
-  if (!user) return next(new StudioPermissionError());
-  if (tenantId !== user.tenant._id.toString() && tenantId !== masterTenantId) return next(new StudioPermissionError());
+  // Real statuses for an API caller (StudioPermissionError would surface as a 500 here).
+  if (!user) return res.status(401).json({ success: false, message: 'Not authenticated' });
+  if (tenantId !== user.tenant._id.toString() && tenantId !== masterTenantId) {
+    return res.status(403).json({ success: false, message: 'Permission denied' });
+  }
 
   const ids = [...new Set(String(req.query.ids || '').split(',').filter(Boolean))];
-  if (!/^[0-9a-f]{24}$/i.test(courseId) || !ids.length || ids.length > MAX_NODE_IDS || !ids.every(id => /^[0-9a-f]{24}$/i.test(id))) {
+  if (!HEX24.test(courseId) || !ids.length || ids.length > MAX_NODE_IDS || !ids.every(id => HEX24.test(id))) {
     return res.status(400).json({ success: false, message: `ids: 1 to ${MAX_NODE_IDS} comma-separated 24-character hex ids required` });
   }
 
   helpers.hasCoursePermission('*', user._id, tenantId, { _id: courseId }, (error, hasPermission) => {
-    if (error || !hasPermission) return next(new StudioPermissionError());
-    database.getDatabase((dbError, db) => {
-      if (dbError) return next(dbError);
-      const reads = {
-        config: cb => db.retrieve('config', { _courseId: courseId }, { fields: '_defaultLanguage' }, cb)
-      };
-      NODE_TYPES.forEach(type => {
-        reads[type] = cb => db.retrieve(type, { _courseId: courseId, _id: { $in: ids } }, { jsonOnly: true }, cb);
-      });
-      async.parallel(reads, (readError, results) => {
+    if (error || !hasPermission) return res.status(403).json({ success: false, message: 'Permission denied' });
+    origin().outputmanager.getOutputPlugin('adapt', (pluginError, plugin) => {
+      if (pluginError) return next(pluginError);
+      // Same retrieve -> exportResults -> flatten -> canvasNode pipeline as the live JSON (lib/outputmanager.js).
+      plugin.getCourseNodesJSON(tenantId, courseId, ids, (readError, result) => {
         if (readError) return next(readError);
-        const nodes = [];
-        NODE_TYPES.forEach(type => (results[type] || []).forEach(doc => nodes.push(canvasNode.toCanvasNode(type, doc, courseId))));
-        const lang = results.config && results.config[0] && results.config[0]._defaultLanguage;
         res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.type('application/json').send(canvasNode.rewriteAssetPaths(JSON.stringify({ success: true, nodes }), lang));
+        res.type('application/json').send(canvasNode.rewriteAssetPaths(JSON.stringify({ success: true, nodes: result.nodes }), result.lang));
       });
-    }, tenantId);
+    });
   });
 });
 
