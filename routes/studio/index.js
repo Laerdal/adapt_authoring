@@ -146,8 +146,8 @@ function computeFingerprint(tenantId, courseId, cb) {
           fw: fwVersion,
           theme: cfg._theme ? withVersions([cfg._theme], pv.theme)[0] : null,
           menu: cfg._menu ? withVersions([cfg._menu], pv.menu)[0] : null,
-          components: withVersions(sortedNames(cfg._enabledComponents), pv.component),
-          extensions: withVersions(sortedNames(cfg._enabledExtensions), pv.extension),
+          components: withVersions(plugin.enabledPluginNames(cfg._enabledComponents), pv.component),
+          extensions: withVersions(plugin.enabledPluginNames(cfg._enabledExtensions), pv.extension),
           aiTutorDocs: sortedAiTutorDocRefs(cfg),
           compiledStyle: plugin.computeCompiledStyleFingerprint(raw)
         });

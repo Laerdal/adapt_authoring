@@ -59,6 +59,23 @@ describe('Studio ensure fingerprint (ADAPT-3854)', function () {
     out.slice(out.indexOf('getCourseFingerprintJSON = function')).should.match(/getPluginVersions\(cb\)/);
   });
 
+  it('plugin versions are looked up by real plugin NAME (config._enabledExtensions is keyed by a short key)', function () {
+    const { OutputPlugin } = require('../lib/outputmanager');
+    const names = OutputPlugin.prototype.enabledPluginNames;
+    // how config._enabledExtensions is really stored (verified on dev): short key -> { name, version }
+    names({ trickle: { name: 'adapt-contrib-trickle', version: '4.1.0' }, 'cdn-config': { name: 'adapt-cdn-config' } })
+      .should.eql(['adapt-cdn-config', 'adapt-contrib-trickle']);
+    names([{ name: 'adapt-contrib-text' }, { name: 'adapt-contrib-mcq' }]).should.eql(['adapt-contrib-mcq', 'adapt-contrib-text']);
+    names(['b', 'a']).should.eql(['a', 'b']);
+    names({ orphan: null }).should.eql(['orphan']);
+    names(undefined).should.eql([]);
+    // and the fingerprint must use it for BOTH components and extensions (the short keys made versions '@?')
+    const body = functionBody(studio, 'computeFingerprint');
+    body.should.match(/plugin\.enabledPluginNames\(cfg\._enabledExtensions\)/);
+    body.should.match(/plugin\.enabledPluginNames\(cfg\._enabledComponents\)/);
+    body.should.not.match(/sortedNames\(cfg\._enabled(Extensions|Components)\)/);
+  });
+
   it('the fingerprint assembler fetches only config + course', function () {
     const out = read('lib/outputmanager.js');
     const body = out.slice(out.indexOf('getCourseFingerprintJSON = function'));
