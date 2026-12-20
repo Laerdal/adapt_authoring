@@ -41,6 +41,24 @@ describe('Studio ensure fingerprint (ADAPT-3854)', function () {
     handler.should.not.match(/^\s*liveCache\.delete/m);
   });
 
+  it('ensure restores a cached shell for a course that has no build folder yet', function () {
+    const start = studio.indexOf("server.post('/studio/ensure/");
+    start.should.be.above(-1);
+    const handler = studio.slice(start, studio.indexOf('/* ----', start));
+    // A new or duplicated course never has a build folder; requiring one forced a grunt build per new course.
+    handler.should.not.match(/existsSync\(buildRoot\)/);
+    handler.should.match(/restoreShell\(/);
+  });
+
+  it('the shell fingerprint includes plugin VERSIONS, not just names', function () {
+    const body = functionBody(studio, 'computeFingerprint');
+    body.should.match(/pluginVersions/);
+    body.should.match(/withVersions\(/);
+    const out = read('lib/outputmanager.js');
+    out.should.match(/function getPluginVersions\(/);
+    out.slice(out.indexOf('getCourseFingerprintJSON = function')).should.match(/getPluginVersions\(cb\)/);
+  });
+
   it('the fingerprint assembler fetches only config + course', function () {
     const out = read('lib/outputmanager.js');
     const body = out.slice(out.indexOf('getCourseFingerprintJSON = function'));

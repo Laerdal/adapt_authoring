@@ -18,7 +18,9 @@ const path = require('path');
 const util = require('util');
 const crypto = require('crypto');
 const fsx = require('fs-extra');
+const async = require('async');
 const database = require('../../lib/database');
+const canvasNode = require('../../lib/canvasNode');
 
 const configuration = require('../../lib/configuration');
 const Constants = require('../../lib/outputmanager').Constants;
@@ -121,6 +123,7 @@ function sortedAiTutorDocRefs(cfg) {
     .sort();
 }
 
+// PERF-GUARD:BEGIN studio-fingerprint | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
 // Compute the shell fingerprint for a course from its assembled config + framework version.
 function computeFingerprint(tenantId, courseId, cb) {
   origin().outputmanager.getOutputPlugin('adapt', (err, plugin) => {
@@ -136,12 +139,16 @@ function computeFingerprint(tenantId, courseId, cb) {
       installHelpers.getInstalledFrameworkVersion((err, fwVersion) => {
         if (err) return cb(err);
         const cfg = (raw && raw.config && raw.config[0]) || {};
+        // Names alone are not enough: an updated plugin keeps its name, so its VERSION must be part of the
+        // key or a shell built from the old plugin is served after the update.
+        const pv = (raw && raw.pluginVersions) || {};
+        const withVersions = (names, byName) => names.map(n => n + '@' + ((byName && byName[n]) || '?'));
         const key = JSON.stringify({
           fw: fwVersion,
-          theme: cfg._theme || null,
-          menu: cfg._menu || null,
-          components: sortedNames(cfg._enabledComponents),
-          extensions: sortedNames(cfg._enabledExtensions),
+          theme: cfg._theme ? withVersions([cfg._theme], pv.theme)[0] : null,
+          menu: cfg._menu ? withVersions([cfg._menu], pv.menu)[0] : null,
+          components: withVersions(sortedNames(cfg._enabledComponents), pv.component),
+          extensions: withVersions(sortedNames(cfg._enabledExtensions), pv.extension),
           aiTutorDocs: sortedAiTutorDocRefs(cfg),
           compiledStyle: plugin.computeCompiledStyleFingerprint(raw)
         });
@@ -151,6 +158,7 @@ function computeFingerprint(tenantId, courseId, cb) {
   });
 }
 
+// PERF-GUARD:END studio-fingerprint
 // Everything in the build EXCEPT the per-course `course/` folder is the shell.
 function isCoursePayload(buildRoot, srcPath) {
   const courseDir = path.join(buildRoot, Constants.Folders.Course);
@@ -377,6 +385,7 @@ server.get('/studio', (req, res, next) => {
   });
 });
 
+// PERF-GUARD:BEGIN studio-ensure | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
 /* ------------------------------------------------------------------ *
  * Ensure-shell — make a render shell matching the course's CURRENT config
  * (theme/menu/extensions) available, WITHOUT touching the preview lifecycle.
@@ -429,10 +438,17 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
         if (!rebuildRequired && marker === fp && fsx.existsSync(indexPath)) {
           return sendCachedShell();
         }
-        // 2) Shell cached AND this course already has a build folder (its assets) → restore, no grunt.
-        if (!rebuildRequired && fsx.existsSync(path.join(shellCacheDir(fp), Constants.Filenames.Main)) && fsx.existsSync(buildRoot)) {
+        // 2) A shell is cached for this fingerprint → restore it, no grunt. This must NOT require the course
+        // to have a build folder already: a brand-new or duplicated course never has one, so requiring it
+        // forced a full grunt build (~13 s on dev) for every new course even though an identical shell was
+        // cached. The Studio canvas needs no per-course payload from disk - the course JSON is served live
+        // and assets are streamed on demand (serveLiveCourseAsset) - and the copy creates the folder.
+        if (!rebuildRequired && fsx.existsSync(path.join(shellCacheDir(fp), Constants.Filenames.Main))) {
           return restoreShell(fp, buildRoot, (rErr) => {
             if (rErr) return next(rErr);
+            // The shell carries the SOURCE course's classic content hash. Drop it so the classic preview
+            // cache gate (publish.js) can never serve this shell-only folder as a complete build of its own.
+            try { fsx.removeSync(path.join(buildRoot, '.build-hash')); } catch (_) { /* best effort */ }
             logger.log('info', `Studio: restored cached shell ${fp} for course ${courseId} (no build)`);
             sendCachedShell();
           });
@@ -452,6 +468,61 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
   });
 });
 
+// PERF-GUARD:END studio-ensure
+// PERF-GUARD:BEGIN studio-nodes | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+/* ------------------------------------------------------------------ *
+ * Canvas nodes — FRESH, canvas-shaped JSON for specific nodes (model-first canvas).
+ *
+ *   GET /studio/:tenant/:course/nodes?ids=<id>,<id>,…   (1..MAX_NODE_IDS ids)
+ *
+ * After a save the editor fetches just the nodes it changed and applies them to the live
+ * framework models in place, instead of reloading the whole canvas. Freshness contract
+ * (docs/studio-model-first-canvas-design.md): this reads the DB directly and NEVER uses the
+ * live-JSON cache, so what comes back is exactly what the preceding write stored. Only nodes
+ * of THIS course are returned (ids of other courses are silently absent). The per-document
+ * transform is lib/canvasNode.js - the same code sanitizeCourseJSON uses.
+ * Registered before the greedy '/studio/:tenant/:course/*' route.
+ * ------------------------------------------------------------------ */
+const NODE_TYPES = ['component', 'article', 'block', 'contentobject'];
+const MAX_NODE_IDS = 100;
+
+server.get('/studio/:tenant/:course/nodes', (req, res, next) => {
+  const tenantId = req.params.tenant;
+  const courseId = req.params.course;
+  const user = usermanager.getCurrentUser();
+  const masterTenantId = configuration.getConfig('masterTenantID');
+
+  if (!user) return next(new StudioPermissionError());
+  if (tenantId !== user.tenant._id.toString() && tenantId !== masterTenantId) return next(new StudioPermissionError());
+
+  const ids = [...new Set(String(req.query.ids || '').split(',').filter(Boolean))];
+  if (!/^[0-9a-f]{24}$/i.test(courseId) || !ids.length || ids.length > MAX_NODE_IDS || !ids.every(id => /^[0-9a-f]{24}$/i.test(id))) {
+    return res.status(400).json({ success: false, message: `ids: 1 to ${MAX_NODE_IDS} comma-separated 24-character hex ids required` });
+  }
+
+  helpers.hasCoursePermission('*', user._id, tenantId, { _id: courseId }, (error, hasPermission) => {
+    if (error || !hasPermission) return next(new StudioPermissionError());
+    database.getDatabase((dbError, db) => {
+      if (dbError) return next(dbError);
+      const reads = {
+        config: cb => db.retrieve('config', { _courseId: courseId }, { fields: '_defaultLanguage' }, cb)
+      };
+      NODE_TYPES.forEach(type => {
+        reads[type] = cb => db.retrieve(type, { _courseId: courseId, _id: { $in: ids } }, { jsonOnly: true }, cb);
+      });
+      async.parallel(reads, (readError, results) => {
+        if (readError) return next(readError);
+        const nodes = [];
+        NODE_TYPES.forEach(type => (results[type] || []).forEach(doc => nodes.push(canvasNode.toCanvasNode(type, doc, courseId))));
+        const lang = results.config && results.config[0] && results.config[0]._defaultLanguage;
+        res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.type('application/json').send(canvasNode.rewriteAssetPaths(JSON.stringify({ success: true, nodes }), lang));
+      });
+    }, tenantId);
+  });
+});
+
+// PERF-GUARD:END studio-nodes
 /* ------------------------------------------------------------------ *
  * Studio surface — static shell + intercepted live data + bridge.
  * ------------------------------------------------------------------ */
@@ -504,8 +575,7 @@ server.get('/studio/:tenant/:course/*', (req, res, next) => {
       const lang = sanitized.config && sanitized.config._defaultLanguage;
       let payload = sanitized[DATA_FILES[basename]];
       if (payload === undefined) payload = [];
-      let body = JSON.stringify(payload);
-      if (lang) body = body.split('course/assets/').join('course/' + lang + '/assets/');
+      const body = canvasNode.rewriteAssetPaths(JSON.stringify(payload), lang);
       res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.type('application/json').send(body);
     });
