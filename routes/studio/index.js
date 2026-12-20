@@ -328,6 +328,14 @@ function invalidateLiveCache(data, cb) {
   });
 });
 
+// Menu / theme / theme-preset apply and config changes write the DB DIRECTLY (bypassing the content hooks above) and
+// then announce 'rebuildCourse'. Drop the cached live JSON on that event too, so no reader - not only the paths that
+// go through ensure / the index page - can be served the pre-change config for up to LIVE_TTL_MS.
+(function registerRebuildInvalidation() {
+  const app = origin();
+  if (app && typeof app.on === 'function') app.on('rebuildCourse', function () { liveCache.clear(); });
+})();
+
 function getSanitizedCourse(tenantId, courseId, cb, assembledCourse) {
   const key = tenantId + ':' + courseId;
   const hit = liveCache.get(key);

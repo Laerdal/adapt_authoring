@@ -50,6 +50,8 @@ describe('Studio ensure fingerprint (ADAPT-3854)', function () {
     const index = studio.slice(studio.indexOf('function sendIndex()'), studio.indexOf('function sendIndex()') + 400);
     index.should.match(/liveCache\.delete\(tenantId \+ ':' \+ courseId\)/);
     studio.should.match(/\['course', 'config', 'contentobject', 'article', 'block', 'component'\]\.forEach\(function \(type\) \{/);
+    // direct-DB writers (menu/theme/preset apply) announce 'rebuildCourse' after writing; that must drop the cache too
+    studio.should.match(/app\.on\('rebuildCourse', function \(\) \{ liveCache\.clear\(\); \}\)/);
   });
 
   it('ensure restores a cached shell for a course that has no build folder yet', function () {
