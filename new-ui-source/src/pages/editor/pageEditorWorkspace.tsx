@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Replace } from "lucide-react";
+import { Pencil, Replace } from "lucide-react";
 import colorLabelIconSvgRaw from "../../../public/assets/icons/color-label-icon.svg?raw";
 import templateIconSvgRaw from "../../../public/assets/icons/template-icon.svg?raw";
 import AddComponentDrawer from "../../components/course/AddComponentDrawer";
@@ -13318,22 +13318,17 @@ export default function CourseEditor({
                       data-section-collapse-toolbar
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <div className="flex items-center gap-2">
-                        <label
-                          htmlFor="editor-edit-mode-switch"
-                          className="cursor-pointer select-none text-sm text-[var(--life-neutral-850)]"
-                        >
-                          Edit
-                        </label>
-                        <button
-                          id="editor-edit-mode-switch"
-                          type="button"
-                          role="switch"
-                          aria-checked={editMode}
-                          className="life-switch motion-reduce:!transition-none"
-                          onClick={toggleEditMode}
-                        />
-                      </div>
+                      <button
+                        id="editor-edit-mode-switch"
+                        type="button"
+                        aria-pressed={editMode}
+                        aria-label={editMode ? "Exit edit mode" : "Edit"}
+                        title={editMode ? "Exit edit mode" : "Edit"}
+                        onClick={toggleEditMode}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md cursor-pointer transition-colors motion-reduce:!transition-none ${editMode ? "bg-[var(--life-primary-500)] text-white hover:bg-[var(--life-primary-600)]" : "text-[var(--life-neutral-850)] hover:bg-[var(--life-neutral-050)]"}`}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
                       {toolbarPage && articleIds.length > 0 && (
                         <div className="flex items-center gap-2">
                           <label
@@ -13482,12 +13477,13 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                       setRightPanelWidth(RIGHT_PANEL_MIN_WIDTH);
                     }
                   }}
-                  className={`group hidden md:flex absolute inset-y-0 left-0 z-30 w-2 cursor-col-resize touch-none items-center justify-center outline-none bg-transparent`}
+                  className={`group hidden md:flex absolute inset-y-0 left-0 z-30 w-2 cursor-col-resize touch-none items-center justify-start outline-none bg-transparent`}
                 >
-                  <span className="flex flex-col items-center gap-[3px]" aria-hidden="true">
-                    <span className="h-[3px] w-[3px] rounded-full bg-black" />
-                    <span className="h-[3px] w-[3px] rounded-full bg-black" />
-                    <span className="h-[3px] w-[3px] rounded-full bg-black" />
+                  <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 w-[2px] transition-colors ${isResizingRightPanel ? "bg-[var(--life-primary-500)]" : "bg-transparent group-hover:bg-[var(--life-primary-500)] group-focus-visible:bg-[var(--life-primary-500)]"}`} />
+                  <span className={`relative flex flex-col items-center gap-[3px] transition-opacity ${isResizingRightPanel ? "opacity-0" : "group-hover:opacity-0 group-focus-visible:opacity-0"}`} aria-hidden="true">
+                    <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
+                    <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
+                    <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
                   </span>
                 </div>
                 <button

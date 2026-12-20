@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { CourseOutlinePanel } from "../../components/editor/index";
 import type { ContentPageData } from "./pageEditorWorkspace";
@@ -127,6 +128,8 @@ export default function PageEditorNavigation({
   onDeleteComponent,
   onUseTemplate,
 }: PageEditorNavigationProps) {
+  // Whether the outline has already treated the first selection after the editor opened (it starts collapsed).
+  const outlineEntryRef = useRef(false);
   return (
     <>
       {leftPanelOpen && (
@@ -141,6 +144,7 @@ export default function PageEditorNavigation({
         <div ref={leftPanelRef} className="flex md:relative fixed inset-y-0 left-0 z-40 md:z-auto h-full md:h-auto shrink-0">
           <CourseOutlinePanel
             courseId={courseId}
+            entryConsumedRef={outlineEntryRef}
             onMove={onMove}
             onCheckDelete={onCheckDelete}
             panelWidth={leftPanelWidth}
@@ -209,10 +213,11 @@ export default function PageEditorNavigation({
             }}
             className={`group hidden md:flex absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none items-center justify-center outline-none bg-transparent`}
           >
-            <span className="flex flex-col items-center gap-[3px]" aria-hidden="true">
-              <span className="h-[3px] w-[3px] rounded-full bg-black" />
-              <span className="h-[3px] w-[3px] rounded-full bg-black" />
-              <span className="h-[3px] w-[3px] rounded-full bg-black" />
+            <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] transition-colors ${isResizingLeftPanel ? "bg-[var(--life-primary-500)]" : "bg-transparent group-hover:bg-[var(--life-primary-500)] group-focus-visible:bg-[var(--life-primary-500)]"}`} />
+            <span className={`relative flex flex-col items-center gap-[3px] transition-opacity ${isResizingLeftPanel ? "opacity-0" : "group-hover:opacity-0 group-focus-visible:opacity-0"}`} aria-hidden="true">
+              <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
+              <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
+              <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
             </span>
           </div>
         </div>
