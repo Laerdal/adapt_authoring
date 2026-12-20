@@ -4,8 +4,10 @@
 // Registered like the Preflight Validator: SetupPage panel id "publish-knowledge-hub",
 // deep link `?panel=publish-knowledge-hub`. Metadata is stored in the course config
 // (`_knowledgeHub`); see api/knowledgeHub.ts. Errors use the shared
-// ExportStatusPopup (error dialog / toast) like Export does. No automatic retry:
-// Publish only runs when the user clicks it.
+// ExportStatusPopup (error dialog / toast) like Export does. While Verify or Publish runs a
+// small progress dialog is shown (no step list); the result then appears as a popup.
+// Publish stays disabled until the current metadata + package have been verified.
+// No automatic retry: Publish only runs when the user clicks it.
 
 import { useEffect, useRef, useState } from "react";
 import { Calendar, Check, Copy, Loader2 } from "lucide-react";
@@ -15,12 +17,12 @@ import { ExportStatusPopup } from "../../components/importExport/Export";
 import {
   KNOWLEDGE_HUB_COURSE_TYPES,
   KNOWLEDGE_HUB_DEFAULT_VALUES,
+  KNOWLEDGE_HUB_ENVIRONMENTS,
   KNOWLEDGE_HUB_LANGUAGES,
   KNOWLEDGE_HUB_SERVICE_TYPE_OPTIONS,
   KNOWLEDGE_HUB_SIMULATORS,
   KNOWLEDGE_HUB_VISIBILITY_OPTIONS,
   generateKnowledgeHubCourseCode,
-  getKnowledgeHubProgress,
   getKnowledgeHubStatus,
   KNOWLEDGE_HUB_FIELD_LABELS,
   loadKnowledgeHubSettings,
@@ -41,7 +43,6 @@ interface PublishToKnowledgeHubPageProps {
   onNavigationRequest?: (target: string) => void;
 }
 
-type LogLine = { key: string; time: string; level: "info" | "success" | "warning" | "error" | "running"; message: string };
 // What Knowledge Hub answered to the upload, shown in a dialog for both success and failure.
 type KhResponseDialog = { ok: boolean; title: string; message: string; response: unknown } | null;
 
@@ -109,6 +110,28 @@ function KnowledgeHubResponsePopup({ dialog, onClose }: { dialog: NonNullable<Kh
     </div>
   );
 }
+
+// Shown while Verify / Publish runs. It cannot be dismissed; the result replaces it when the run ends.
+function KnowledgeHubProgressPopup({ title, message }: { title: string; message: string }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+      <div role="alertdialog" aria-modal="true" aria-busy="true" aria-labelledby="kh-progress-title" aria-describedby="kh-progress-message" className="bg-white rounded-2xl shadow-xl w-full max-w-md px-6 py-6 flex items-start gap-4">
+        <Loader2 className="h-6 w-6 shrink-0 mt-0.5 animate-spin text-[var(--life-primary-500)]" aria-hidden="true" />
+        <div className="flex flex-col gap-1.5">
+          <h2 id="kh-progress-title" className="font-semibold text-base text-[var(--life-neutral-850)]">{title}</h2>
+          <p id="kh-progress-message" className="text-sm text-[var(--life-neutral-600)] break-words">{message}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Everything the package and upload depend on. Publish/updates made after Verify change this, so Publish is locked again.
+// What Knowledge Hub answered earlier (lastPublish) and the stored published code are results, not inputs.
+const verificationKey = (v: KnowledgeHubFormValues) => {
+  const { lastPublish, publishedCourseCode, ...inputs } = v; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return JSON.stringify(inputs);
+};
 
 type Popup = { status: "processing" | "success" | "error"; message: string } | null;
 type Field = keyof KnowledgeHubFormValues;
@@ -222,6 +245,9 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"save" | "verify" | "publish" | null>(null);
   const [verification, setVerification] = useState<KnowledgeHubPreparedPackage | null>(null);
+  // verificationKey() of the values the last successful Verify ran with; Publish needs it to match the current values.
+  const [verifiedKey, setVerifiedKey] = useState<string | null>(null);
+  const [working, setWorking] = useState<{ title: string; message: string } | null>(null);
   const [popup, setPopupState] = useState<Popup>(null);
   const [popupSeq, setPopupSeq] = useState(0);
   const [khDialog, setKhDialog] = useState<KhResponseDialog>(null);
@@ -230,27 +256,15 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
     setPopupSeq((n) => n + 1);
     setPopupState(next);
   }
-  const [logLines, setLogLines] = useState<LogLine[]>([]);
-  const [lastRun, setLastRun] = useState<"verify" | "publish">("verify");
-  const logCounter = useRef(0);
-  const logBoxRef = useRef<HTMLDivElement>(null);
-
-  // Keep the newest step in view while a run is in progress.
-  useEffect(() => {
-    const box = logBoxRef.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [logLines.length]);
-
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    Promise.all([loadKnowledgeHubSettings(courseId), getKnowledgeHubStatus()])
-      .then(([loaded, hubStatus]) => {
+    loadKnowledgeHubSettings(courseId)
+      .then((loaded) => {
         if (cancelled) return;
         setValues(loaded.values);
         setSavedSnapshot(JSON.stringify(loaded.values));
         setCourseImageId(loaded.heroAssetId);
-        setStatus(hubStatus);
       })
       .catch((err) => {
         if (!cancelled) setPopup({ status: "error", message: `Unable to load Knowledge Hub settings. ${err instanceof Error ? err.message : ""}`.trim() });
@@ -263,6 +277,18 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
     };
   }, [courseId]);
 
+  // Is the chosen environment set up on the server? (token credentials + upload endpoint)
+  useEffect(() => {
+    if (loading) return;
+    let cancelled = false;
+    getKnowledgeHubStatus(values.environment).then((hubStatus) => {
+      if (!cancelled) setStatus(hubStatus);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, values.environment]);
+
   useEffect(() => {
     if (!popup || popup.status !== "success") return;
     const timer = window.setTimeout(() => setPopup(null), 3200);
@@ -273,11 +299,13 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
   const publishMode: KnowledgeHubPublishMode = values.publishedCourseCode ? "update" : "new";
 
   function setField<K extends Field>(key: K, value: KnowledgeHubFormValues[K]) {
-    // The course code is derived from the title until the course is published; then it is locked.
     setValues((prev) => {
       const next = { ...prev, [key]: value };
-      // The code follows the product code and title until the course has been published once; then it stays.
-      if ((key === "title" || key === "productCode") && !prev.publishedCourseCode) next.courseCode = generateKnowledgeHubCourseCode(next.title, next.productCode);
+      // The code follows the product code and title until the author edits it by hand or the course has been published once.
+      if ((key === "title" || key === "productCode") && !prev.publishedCourseCode) {
+        const stillGenerated = !prev.courseCode.trim() || prev.courseCode === generateKnowledgeHubCourseCode(prev.title, prev.productCode);
+        if (stillGenerated) next.courseCode = generateKnowledgeHubCourseCode(next.title, next.productCode);
+      }
       return next;
     });
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
@@ -308,71 +336,11 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
 
   const newRunId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-  // Local step: shown as running, then finished in place with finishLogLine.
-  function startLogLine(message: string): string {
-    logCounter.current += 1;
-    const key = `local-${logCounter.current}`;
-    setLogLines((prev) => [...prev, { key, time: new Date().toLocaleTimeString(), level: "running", message }]);
-    return key;
-  }
-
-  function finishLogLine(key: string, message: string, level: LogLine["level"] = "success") {
-    setLogLines((prev) => prev.map((l) => (l.key === key ? { ...l, level, message } : l)));
-  }
-
-  // An error that the server has not already shown: fails the step still running, or adds a row.
-  function failLog(message: string) {
-    setLogLines((prev) => {
-      if (prev.some((l) => l.level === "error" && l.message === message)) return prev;
-      const i = prev.findIndex((l) => l.level === "running");
-      if (i >= 0) return prev.map((l, j) => (j === i ? { ...l, level: "error", message } : l));
-      logCounter.current += 1;
-      return [...prev, { key: `local-${logCounter.current}`, time: new Date().toLocaleTimeString(), level: "error", message }];
-    });
-  }
-
-  function addLogLine(message: string, level: LogLine["level"] = "info") {
-    logCounter.current += 1;
-    const key = `local-${logCounter.current}`;
-    setLogLines((prev) =>
-      // The server already logs its own failures; don't repeat the same message.
-      level === "error" && prev.some((l) => l.message === message)
-        ? prev
-        : [...prev, { key, time: new Date().toLocaleTimeString(), level, message }],
-    );
-  }
-
-  // Runs `task` while polling the server for its steps, so they appear in the log as they happen.
-  async function runWithProgress<T>(runId: string, task: () => Promise<T>): Promise<T> {
-    let after = 0;
-    let chain: Promise<void> = Promise.resolve();
-    const poll = () => {
-      chain = chain.then(async () => {
-        const entries = await getKnowledgeHubProgress(courseId, after, runId);
-        if (!entries.length) return;
-        after = entries[entries.length - 1].id;
-        setLogLines((prev) => {
-          let next = prev;
-          for (const e of entries) {
-            const line: LogLine = { key: `${runId}-${e.id}`, time: new Date(e.time).toLocaleTimeString(), level: e.level, message: e.message };
-            const target = e.replaces ? `${runId}-${e.replaces}` : null;
-            // A finished step takes the place of its "running" row, so each step shows once.
-            next = target && next.some((l) => l.key === target)
-              ? next.map((l) => (l.key === target ? { ...line, key: target } : l))
-              : [...next, line];
-          }
-          return next;
-        });
-      });
-      return chain;
-    };
-    const timer = window.setInterval(() => void poll(), 600);
-    try {
-      return await task();
-    } finally {
-      window.clearInterval(timer);
-      await poll();
-    }
+  // Saves the settings first when something changed since the last save.
+  async function saveIfChanged() {
+    if (JSON.stringify(values) === savedSnapshot) return;
+    await saveKnowledgeHubSettings(courseId, values);
+    setSavedSnapshot(JSON.stringify(values));
   }
 
   // Builds the SCORM package and checks it, the image and the metadata. Nothing is uploaded.
@@ -384,30 +352,24 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
       return;
     }
     setBusy("verify");
-    setLastRun("verify");
     setVerification(null);
-    setLogLines([]);
-    const runId = newRunId();
+    setVerifiedKey(null);
+    setWorking({ title: "Verifying package", message: "Verifying that the SCORM package meets the Knowledge Hub requirements. This can take a moment." });
     try {
-      // Only shown when there is something unsaved.
-      if (JSON.stringify(values) !== savedSnapshot) {
-        const saveKey = startLogLine("Saving Knowledge Hub settings…");
-        await saveKnowledgeHubSettings(courseId, values);
-        setSavedSnapshot(JSON.stringify(values));
-        finishLogLine(saveKey, "Knowledge Hub settings saved.");
-      }
-      const prepared = await runWithProgress(runId, () => prepareKnowledgeHubPackage(courseId, values, runId, publishMode));
+      await saveIfChanged();
+      const prepared = await prepareKnowledgeHubPackage(courseId, values, newRunId(), publishMode);
       setVerification(prepared);
-      setPopup(
-        prepared.ready
-          ? { status: "success", message: "Package verified and ready for Knowledge Hub" }
-          : { status: "error", message: "The package is not ready for Knowledge Hub. See the verification steps below." },
-      );
+      if (prepared.ready) {
+        setVerifiedKey(verificationKey(values));
+        setPopup({ status: "success", message: "Package verified and ready for Knowledge Hub" });
+      } else {
+        const failed = prepared.checks.filter((c) => !c.passed && c.level !== "warning").map((c) => c.message);
+        setPopup({ status: "error", message: `The package is not ready for Knowledge Hub.${failed.length ? ` ${failed.join(" ")}` : ""}` });
+      }
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : "Unable to verify the Knowledge Hub package.";
-      failLog(message);
-      setPopup({ status: "error", message });
+      setPopup({ status: "error", message: err instanceof Error && err.message ? err.message : "Unable to verify the Knowledge Hub package." });
     } finally {
+      setWorking(null);
       setBusy(null);
     }
   }
@@ -420,19 +382,13 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
       return;
     }
     setBusy("publish");
-    setLastRun("publish");
-    setVerification(null);
-    setLogLines([]);
-    const runId = newRunId();
+    setWorking({
+      title: "Publishing to Knowledge Hub",
+      message: `Uploading the course package, image and details to Knowledge Hub (${values.environment === "prod" ? "production" : "pre-production"}). Please keep this page open.`,
+    });
     try {
-      // Only shown when there is something unsaved.
-      if (JSON.stringify(values) !== savedSnapshot) {
-        const saveKey = startLogLine("Saving Knowledge Hub settings…");
-        await saveKnowledgeHubSettings(courseId, values);
-        setSavedSnapshot(JSON.stringify(values));
-        finishLogLine(saveKey, "Knowledge Hub settings saved.");
-      }
-      const published = await runWithProgress(runId, () => publishToKnowledgeHub(courseId, values, runId, publishMode));
+      await saveIfChanged();
+      const published = await publishToKnowledgeHub(courseId, values, newRunId(), publishMode);
       // Remember the Knowledge Hub course code (it stays fixed from now on) and what Knowledge Hub answered.
       const answer = (published as { response?: { body?: Record<string, unknown> }; environment?: string } | undefined);
       const body = answer?.response?.body ?? {};
@@ -451,7 +407,6 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
       await saveKnowledgeHubSettings(courseId, saved);
       setValues(saved);
       setSavedSnapshot(JSON.stringify(saved));
-      addLogLine(values.publishedCourseCode ? "Publish details saved." : `Knowledge Hub course code saved: ${saved.publishedCourseCode}`, "success");
       setKhDialog({
         ok: true,
         title: publishMode === "update" ? "Course re-published to Knowledge Hub" : "Course published to Knowledge Hub",
@@ -460,11 +415,11 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
       });
     } catch (err) {
       const message = err instanceof Error && err.message ? err.message : "Publishing to Knowledge Hub failed.";
-      failLog(message);
       const details = (err as { details?: { knowledgeHub?: unknown } }).details;
       if (details?.knowledgeHub) setKhDialog({ ok: false, title: "Knowledge Hub rejected the upload", message, response: details.knowledgeHub });
       else setPopup({ status: "error", message });
     } finally {
+      setWorking(null);
       setBusy(null);
     }
   }
@@ -499,6 +454,8 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
   const imageUrl = values.imageAssetId ? `/api/asset/serve/${values.imageAssetId}` : null;
   const dirty = !loading && savedSnapshot !== "" && JSON.stringify(values) !== savedSnapshot;
   const disabled = loading || busy !== null;
+  // Publish only after Verify passed for exactly these values (any later change to the metadata or image locks it again).
+  const verifiedCurrent = !!verification?.ready && verifiedKey !== null && verifiedKey === verificationKey(values);
 
   return (
     <div className="max-w-2xl w-full flex flex-col gap-8">
@@ -578,13 +535,22 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
       <Section title="Knowledge Hub details">
         <FieldShell
           label="Course code"
+          required
+          error={errors.courseCode}
           hint={
             values.publishedCourseCode
               ? `Fixed after the first publish because it identifies the course in Knowledge Hub.${values.lastPublish ? ` Last published ${new Date(values.lastPublish.at).toLocaleString()} (${values.lastPublish.environment}).` : ""}`
-              : "Generated automatically: product code, a hyphen, then the first letter of each word in the title."
+              : "Generated from the first four characters of the product code and the first letter of each word in the title. You can edit it."
           }
         >
-          <input type="text" value={values.courseCode} readOnly disabled className="life-field" />
+          <input
+            type="text"
+            value={values.courseCode}
+            onChange={(e) => setField("courseCode", e.target.value)}
+            disabled={!!values.publishedCourseCode}
+            aria-invalid={!!errors.courseCode}
+            className={`life-field ${errors.courseCode ? "!border-[var(--life-critical-500)]" : ""}`}
+          />
         </FieldShell>
         <FieldShell label="Course type" required error={errors.courseType}>
           {select("courseType", KNOWLEDGE_HUB_COURSE_TYPES)}
@@ -601,10 +567,14 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
           </FieldShell>
         </div>
 
+        <FieldShell label="Environment" hint="Pre-prod uploads to the pre-production Knowledge Hub. Prod uploads to the live Knowledge Hub.">
+          {select("environment", KNOWLEDGE_HUB_ENVIRONMENTS)}
+        </FieldShell>
+
         <div className="flex flex-col gap-4">
           <span className="text-sm font-semibold text-[var(--life-base-black)]">Mapping</span>
           <div className="flex flex-col gap-4 pl-4">
-          <FieldShell label="Product code" required error={errors.productCode} hint="Four characters. It is also the first part of the course code.">
+          <FieldShell label="Product code" required error={errors.productCode} hint="Any length. Its first four characters start the course code.">
             {text("productCode", { placeholder: "e.g. 1234" })}
           </FieldShell>
           <FieldShell label="Visibility" hint={optionLegend(KNOWLEDGE_HUB_VISIBILITY_OPTIONS)}>
@@ -630,70 +600,21 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
         </div>
       </Section>
 
-      {logLines.length > 0 && !(lastRun === "verify" && verification?.ready) && (
-        <Section title={lastRun === "publish" ? "Publish steps" : "Verification steps"}>
-          <div
-            ref={logBoxRef}
-            role="log"
-            aria-live="polite"
-            className="rounded-lg border border-[var(--life-neutral-100)] bg-[var(--life-neutral-020)] px-3 py-2.5 flex flex-col gap-2.5 max-h-64 overflow-y-auto"
-          >
-            {logLines.map((line) => (
-              <div key={line.key} className="text-xs text-[var(--life-neutral-700)] border-b border-[var(--life-neutral-050)] pb-2 last:border-b-0 last:pb-0 flex items-start gap-2">
-                <span className="text-[var(--life-neutral-400)] shrink-0">{line.time}</span>
-                {line.level === "running" ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--life-neutral-500)]" aria-hidden="true" />
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className={`shrink-0 font-bold ${line.level === "success" ? "text-[#16a34a]" : line.level === "warning" ? "text-[#b45309]" : line.level === "error" ? "text-[var(--life-error-500)]" : "text-[var(--life-neutral-400)]"}`}
-                  >
-                    {line.level === "success" ? "✓" : line.level === "warning" ? "!" : line.level === "error" ? "✕" : "•"}
-                  </span>
-                )}
-                <span className={`min-w-0 break-words ${line.level === "error" ? "text-[var(--life-error-500)]" : ""}`}>{line.message}</span>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {verification?.ready && (
-        <Section
-          title="Package verified"
-          description={[
-            verification.package.fileName,
-            verification.package.sizeBytes ? `${(verification.package.sizeBytes / 1024 / 1024).toFixed(1)} MB` : null,
-            verification.package.scormVersion ? `SCORM ${verification.package.scormVersion}` : null,
-          ].filter(Boolean).join(" · ")}
-        >
-          <ul className="flex flex-col gap-2.5">
-            {verification.checks.map((c) => (
-              <li key={c.id} className="flex items-start gap-2.5 text-sm">
-                <span
-                  aria-hidden="true"
-                  className={`mt-0.5 font-bold ${c.passed ? "text-[#16a34a]" : c.level === "warning" ? "text-[#b45309]" : "text-[var(--life-error-500)]"}`}
-                >
-                  {c.passed ? "✓" : c.level === "warning" ? "!" : "✕"}
-                </span>
-                <span className="flex flex-col">
-                  <span className="font-semibold text-[var(--life-neutral-850)]">{c.label}</span>
-                  <span className="text-xs text-[var(--life-neutral-600)] leading-snug">{c.message}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
       <div className="flex items-center justify-end gap-3">
+        {!verifiedCurrent && !loading && busy === null && (
+          <span className="text-xs text-[var(--life-neutral-600)] mr-auto">Verify the package to enable {publishMode === "update" ? "Re-publish" : "Publish"}. Any change to the details requires verifying again.</span>
+        )}
         <button type="button" onClick={handleVerify} disabled={disabled} className="life-btn life-btn--secondary">
-          {busy === "verify" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {busy === "verify" ? "Verifying…" : "Verify package"}
+          Verify package
         </button>
-        <button type="button" onClick={handlePublish} disabled={disabled} className="life-btn life-btn--primary">
-          {busy === "publish" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {busy === "publish" ? "Publishing…" : publishMode === "update" ? "Re-publish" : "Publish"}
+        <button
+          type="button"
+          onClick={handlePublish}
+          disabled={disabled || !verifiedCurrent}
+          title={verifiedCurrent ? undefined : "Verify the package first"}
+          className="life-btn life-btn--primary"
+        >
+          {publishMode === "update" ? "Re-publish" : "Publish"}
         </button>
       </div>
 
@@ -708,6 +629,7 @@ export function PublishToKnowledgeHubPage({ courseId }: PublishToKnowledgeHubPag
         />
       )}
 
+      {working && <KnowledgeHubProgressPopup title={working.title} message={working.message} />}
       {khDialog && <KnowledgeHubResponsePopup dialog={khDialog} onClose={() => setKhDialog(null)} />}
       {popup && <ExportStatusPopup key={popupSeq} status={popup.status} message={popup.message} />}
     </div>
