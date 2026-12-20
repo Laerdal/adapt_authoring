@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { apiClient, writeFetch } from "./client";
 
 export interface TranslationHealth {
   status: string;
@@ -158,7 +158,7 @@ export async function importXliffFile(courseId: string, file: File, importLangua
     formData.set("skipValidation", "on");
   }
 
-  const response = await fetch(`/api/translation/xliff/import/${encodeURIComponent(courseId)}`, {
+  const response = await writeFetch(`/api/translation/xliff/import/${encodeURIComponent(courseId)}`, {
     method: "POST",
     body: formData,
     credentials: "same-origin",

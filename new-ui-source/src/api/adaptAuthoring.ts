@@ -3,7 +3,7 @@
 // cookie session is handled by ./client. This is the single integration seam:
 // keep engine-specific endpoint knowledge here, not in the pages.
 
-import { apiClient } from "./client";
+import { apiClient, writeFetch } from "./client";
 import { stripHtmlToText } from "@/utils/format";
 import type { ImportResult } from "../types/storyboardImport";
 import {
@@ -240,7 +240,7 @@ export async function uploadAsset(
     const tagIds = await resolveOrCreateTagIds(options.tags);
     if (tagIds.length) form.append("tags", tagIds.join(","));
   }
-  const res = await fetch("/api/asset", {
+  const res = await writeFetch("/api/asset", {
     method: "POST",
     body: form,
     credentials: "same-origin",
@@ -996,6 +996,25 @@ export async function ensureCoursePreview(
   return apiClient.post<{ success: boolean; message?: string }>(
     `/studio/ensure/${tenantId}/${courseId}${force ? "?force=true" : ""}`,
   );
+}
+
+/**
+ * FRESH canvas-shaped JSON for specific nodes of the course (routes/studio/index.js `/nodes`).
+ * Read straight from the DB (never a cache), so after a write it returns exactly what that write
+ * stored. Used by the model-first canvas to patch the framework's models in place instead of
+ * reloading the iframe (docs/studio-model-first-canvas-design.md). Not coalesced by apiClient
+ * (it is outside the /api allowlist), so every call is a real, fresh read.
+ */
+export async function fetchCanvasNodes(
+  tenantId: string,
+  courseId: string,
+  ids: string[],
+): Promise<Array<Record<string, unknown>>> {
+  const result = await apiClient.get<{ success: boolean; nodes?: Array<Record<string, unknown>> }>(
+    `/studio/${tenantId}/${courseId}/nodes?ids=${ids.map(encodeURIComponent).join(",")}`,
+  );
+  if (!result?.success || !Array.isArray(result.nodes)) throw new Error("Canvas nodes request failed");
+  return result.nodes;
 }
 
 // ── Navigation Settings ───────────────────────────────────────────────────────
@@ -5664,7 +5683,7 @@ export function deletePlugin(category: PluginCategory, backendId: string): Promi
 export async function uploadPlugin(file: File): Promise<{ pluginType?: string }> {
   const formData = new FormData();
   formData.append("file", file);
-  const response = await fetch("/api/upload/contentplugin", {
+  const response = await writeFetch("/api/upload/contentplugin", {
     method: "POST",
     body: formData,
     credentials: "same-origin",
@@ -5838,7 +5857,7 @@ export async function importStoryboardDocument(
 ): Promise<ImportResult> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${SB_DOCS}/import/${format}`, {
+  const res = await writeFetch(`${SB_DOCS}/import/${format}`, {
     method: "POST",
     body: form,
     credentials: "same-origin",
