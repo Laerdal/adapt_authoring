@@ -7,6 +7,7 @@
 * [ ] `npm run test-e2e-dev-pipeline` executed and passing
 * [ ] No new issues reported by SonarLint (attach screenshot if applicable)
 * [ ] Own diff reviewed before requesting review
+* [ ] Studio performance guard: no `PERF-GUARD` block changed - or the architect (`@VadirajJoshi-Laerdal`) agreed to it (see `.github/PERFORMANCE-GUARD.md`)
 * [ ] At least two reviewers added (Copilot set as default)
 
 ---

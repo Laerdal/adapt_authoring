@@ -12,3 +12,6 @@ if [ -n "$staged_classic" ]; then
   echo "-------------------------------------------------------------------"
   echo ""
 fi
+
+# Studio performance guard (warning only, never blocks): see .github/PERFORMANCE-GUARD.md
+node scripts/perf-guard.js --staged || true

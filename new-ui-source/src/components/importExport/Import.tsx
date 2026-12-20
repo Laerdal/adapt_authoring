@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { writeFetch } from '@/api/client'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -164,7 +165,7 @@ export default function ImportCourseModal({ isOpen, onClose, onSuccess }: Import
     const cleanTitle = title.trim().replace(/,/g, '')
     if (!cleanTitle || hasTagTitle(cleanTitle)) return null
 
-    const response = await fetch('/api/content/tag', {
+    const response = await writeFetch('/api/content/tag', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
@@ -294,7 +295,7 @@ export default function ImportCourseModal({ isOpen, onClose, onSuccess }: Import
       const tagIds = selectedTagIdsCsv(tagsToSubmit)
       if (tagIds) formData.append('tags', tagIds)
 
-      const response = await fetch('/importsourcecheck', {
+      const response = await writeFetch('/importsourcecheck', {
         method: 'POST',
         body: formData,
         credentials: 'same-origin',
@@ -323,7 +324,7 @@ export default function ImportCourseModal({ isOpen, onClose, onSuccess }: Import
     setErrorMsg(null)
 
     try {
-      const response = await fetch('/importsource', {
+      const response = await writeFetch('/importsource', {
         method: 'POST',
         credentials: 'same-origin',
       })

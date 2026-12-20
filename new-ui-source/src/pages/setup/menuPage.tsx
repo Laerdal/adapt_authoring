@@ -1236,12 +1236,18 @@ export function MenuPage({
         await Promise.all(removedFieldNames.map((fieldName) => removeCourseAssetMappings(courseId, fieldName)));
       }
 
+      // PERF-GUARD:BEGIN menu-save-asset-churn | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // PERF: a link that is already mapped to the same asset in the DATABASE needs no delete+create
+      // (3 requests per link on every save). Compared against a fresh read, never local state, so a
+      // mapping changed elsewhere is still corrected.
+      const liveMappings: Record<string, string> = currentLinks.length ? await getCourseAssetMappings(courseId) : {};
       const upserts: Array<Promise<void>> = [];
       for (const link of currentLinks) {
         const fieldName = toCourseAssetFieldName(link);
         if (!fieldName) continue;
         const assetId = buildCourseAssetLinkCandidates(link).map((candidate) => assetLinkIdMap[candidate]).find(Boolean);
         if (!assetId) continue;
+        if (liveMappings[fieldName] === assetId) continue;
         upserts.push(
           removeCourseAssetMappings(courseId, fieldName).then(() => createCourseAssetMapping(courseId, fieldName, assetId))
         );
@@ -1250,11 +1256,16 @@ export function MenuPage({
         await Promise.all(upserts);
       }
 
+      // PERF-GUARD:END menu-save-asset-churn
       const selectedMenuLabel = mapMenuStyleToLabel(config.menuStyle);
-      if (selectedMenuLabel) {
+      // PERF-GUARD:BEGIN menu-save-makeitso | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // PERF: makeitso always flags the course for a full grunt rebuild on the server, so only call it
+      // when the user actually changed the menu style (it was applied on every save, changed or not).
+      if (selectedMenuLabel && config.menuStyle !== savedConfig.menuStyle) {
         await applyMenuSelectionToCourse(courseId, selectedMenuLabel);
       }
 
+      // PERF-GUARD:END menu-save-makeitso
       const payload = buildCourseMenuSettingsPayload(config, activeCourseMenuSettings);
       await updateCourseMenuSettings(courseId, payload);
 

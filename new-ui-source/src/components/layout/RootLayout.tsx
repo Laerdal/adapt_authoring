@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { PageTransitionBoundary, usePageTransition } from '@/context/PageTransitionContext'
 
@@ -17,7 +17,10 @@ export default function RootLayout() {
 
   return (
     <PageTransitionBoundary key={location.key}>
-      <Outlet />
+      {/* Pages are lazy chunks (routes.tsx); the fallback matches the auth gate's blank screen. */}
+      <Suspense fallback={<div className="h-screen w-full bg-[var(--life-neutral-020)]" />}>
+        <Outlet />
+      </Suspense>
     </PageTransitionBoundary>
   )
 }
