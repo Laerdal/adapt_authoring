@@ -326,6 +326,44 @@ export default function BasicRichTextEditor({
   // empty, so drive the placeholder from it instead of `:empty`.
   const [isEmpty, setIsEmpty] = useState(() => isEditorEmpty(html));
 
+  // The toolbar collapses out of normal flow, so hiding it shifts everything
+  // below the editor upward. Blur fires on *mousedown*, so collapsing right
+  // then would move a control the user is mid-click on (e.g. "Select an Asset")
+  // away before mouseup and the click would be lost. Track whether a pointer is
+  // currently held and postpone the collapse until it is released and the
+  // resulting click has been dispatched.
+  const pointerDownRef = useRef(false);
+  const wantToolbarVisibleRef = useRef(false);
+
+  useEffect(() => {
+    const down = () => { pointerDownRef.current = true; };
+    const up = () => { pointerDownRef.current = false; };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
+
+  const setToolbar = useCallback((visible: boolean) => {
+    wantToolbarVisibleRef.current = visible;
+    if (visible || !pointerDownRef.current) {
+      setToolbarVisible(visible);
+      return;
+    }
+    const flush = () => {
+      window.removeEventListener("pointerup", flush, true);
+      window.removeEventListener("pointercancel", flush, true);
+      // setTimeout so the click event fires before the layout changes.
+      window.setTimeout(() => setToolbarVisible(wantToolbarVisibleRef.current), 0);
+    };
+    window.addEventListener("pointerup", flush, true);
+    window.addEventListener("pointercancel", flush, true);
+  }, []);
+
   const syncEmptyState = useCallback(() => {
     const editor = editorRef.current;
     if (editor) setIsEmpty(isEditorEmpty(editor.innerHTML));
@@ -548,23 +586,25 @@ export default function BasicRichTextEditor({
   return (
     <div
       style={containerStyle}
-      onMouseEnter={() => setToolbarVisible((value) => value || focused)}
-      onMouseLeave={() => setToolbarVisible(focused)}
+      onMouseEnter={() => { if (focused) setToolbar(true); }}
+      onMouseLeave={() => setToolbar(focused)}
     >
       <div
         ref={toolbarRef}
-        onFocusCapture={() => setToolbarVisible(true)}
+        onFocusCapture={() => setToolbar(true)}
         onBlurCapture={(event) => {
           const nextTarget = event.relatedTarget as Node | null;
           const containsFocus = !!nextTarget && (
             (editorRef.current?.contains(nextTarget) ?? false) ||
             (toolbarRef.current?.contains(nextTarget) ?? false)
           );
-          if (!containsFocus) setToolbarVisible(false);
+          if (!containsFocus) setToolbar(false);
         }}
         aria-hidden={!toolbarVisible}
         style={{
-          display: "flex",
+          // Fully collapse (not just hide) while inactive so the empty toolbar
+          // doesn't leave a blank band above the placeholder/text.
+          display: toolbarVisible ? "flex" : "none",
           alignItems: "center",
           gap: 2,
           padding: "6px 8px",
@@ -675,7 +715,7 @@ export default function BasicRichTextEditor({
         onKeyUp={syncFormats}
         onMouseUp={syncFormats}
         onPaste={handlePaste}
-        onFocus={() => { setFocused(true); setToolbarVisible(true); syncFormats(); }}
+        onFocus={() => { setFocused(true); setToolbar(true); syncFormats(); }}
         onBlur={(event) => {
           const nextTarget = event.relatedTarget as Node | null;
           const containsFocus = !!nextTarget && (
@@ -683,7 +723,7 @@ export default function BasicRichTextEditor({
             (toolbarRef.current?.contains(nextTarget) ?? false)
           );
           setFocused(false);
-          setToolbarVisible(containsFocus);
+          setToolbar(containsFocus);
         }}
         className="data-[empty=true]:before:content-[attr(data-placeholder)] data-[empty=true]:before:text-[var(--life-neutral-400)]"
         style={{

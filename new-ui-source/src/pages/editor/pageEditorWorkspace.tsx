@@ -4712,6 +4712,28 @@ export default function CourseEditor({
         gap: 16px !important;
       }
 
+      /* Flipcard items are float:left with absolutely positioned faces
+         (z-index 110). A float doesn't contribute to its parent's height, so
+         when the hover title/label above it is injected or resized (e.g.
+         while just scrolling with the cursor resting over the canvas), the
+         image is not pushed with the header and paints over the title.
+         flow-root makes the widget contain its floats and clear: both keeps
+         it from rising beside/over the header; the header gets its own
+         stacking level above the faces. */
+      .component__widget {
+        display: flow-root;
+        clear: both;
+        position: relative;
+        z-index: 0;
+      }
+      .component__inner > [class*="__header"],
+      .component__inner > .component__title,
+      .component__inner > .component__body,
+      .component__inner > .component__instruction {
+        position: relative;
+        z-index: 1;
+      }
+
       .adapt-authoring-selection-active .component__container:has(> .adapt-authoring-swap-positions-row) {
         flex-wrap: wrap !important;
         align-items: flex-start !important;
