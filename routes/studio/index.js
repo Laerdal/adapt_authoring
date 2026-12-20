@@ -322,7 +322,7 @@ function invalidateLiveCache(data, cb) {
   cb(null, data);
 }
 
-['course', 'contentobject', 'article', 'block', 'component'].forEach(function (type) {
+['course', 'config', 'contentobject', 'article', 'block', 'component'].forEach(function (type) {
   ['create', 'update', 'destroy'].forEach(function (action) {
     origin().contentmanager.addContentHook(action, type, { when: 'post' }, invalidateLiveCache);
   });
@@ -414,10 +414,12 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
   helpers.hasCoursePermission('*', user._id, tenantId, { _id: courseId }, (error, hasPermission) => {
     if (error || !hasPermission) return next(new StudioPermissionError());
 
-    // Content freshness is guaranteed by invalidateLiveCache() on every write (plus the
-    // 30s TTL safety net), so ensure only drops the cache on an explicit force/Retry.
-    // Dropping it unconditionally made every ensure re-assemble the whole course.
-    if (force) liveCache.delete(tenantId + ':' + courseId);
+    // FRESHNESS: ensure is the sync point before a canvas load, so it ALWAYS drops this course's live cache.
+    // invalidateLiveCache() only covers writes that go through the content hooks; menu/theme apply and extension
+    // toggles update the config straight in the DB, and a cached config.json was served stale for up to 30 s
+    // (found by the dev e2e: a config change was not reflected after ensure). Dropping the cache does NOT assemble
+    // anything - the course is assembled once, by the first JSON request, and shared by the six file requests.
+    liveCache.delete(tenantId + ':' + courseId);
     const ensureStart = Date.now();
     const respond = (payload) => {
       logger.log('info', `Studio: ensure ${courseId} ${payload.built ? 'BUILT' : 'cached'} in ${Date.now() - ensureStart}ms`);
@@ -644,6 +646,8 @@ server.get('/studio/:tenant/:course/*', (req, res, next) => {
   }
 
   function sendIndex() {
+    // A canvas load starts here: drop this course's cached live JSON so the framework's six data requests read the DB's CURRENT state.
+    liveCache.delete(tenantId + ':' + courseId);
     if (!Array.isArray(req.session.studio)) req.session.studio = [];
     if (req.session.studio.indexOf(studioKey) === -1) req.session.studio.push(studioKey);
     const fs = require('fs');
