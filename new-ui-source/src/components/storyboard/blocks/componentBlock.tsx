@@ -52,6 +52,7 @@ function VideoView({ src, poster, className }: { src: string; poster?: string; c
         <iframe
           src={embed}
           title="Video"
+          loading="lazy"
           className="h-full w-full"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowFullScreen
@@ -59,7 +60,7 @@ function VideoView({ src, poster, className }: { src: string; poster?: string; c
       </div>
     );
   }
-  return <video src={src} poster={poster || undefined} controls className={className ?? 'w-full rounded'} />;
+  return <video preload="none" src={src} poster={poster || undefined} controls className={className ?? 'w-full rounded'} />;
 }
 
 // ── Kinds + metadata ─────────────────────────────────────────────────────────
@@ -292,7 +293,7 @@ function AssetPreview({ assetType, value }: { assetType: AssetKind; value: Asset
   const src = safePreviewSrc(value.url, value.link);
   if (!src) return null;
   if (assetType === 'image') return <img loading="lazy" decoding="async" src={src} alt="" className="max-h-48 w-full rounded object-contain" />;
-  if (assetType === 'audio') return <audio src={src} controls className="w-full" />;
+  if (assetType === 'audio') return <audio preload="none" src={src} controls className="w-full" />;
   if (assetType === 'other') return null;
   return <VideoView src={src} className="max-h-64 w-full rounded" />;
 }
@@ -852,7 +853,7 @@ const instructionHtml = sanitizeEditorHtml(data.instruction);
     return (
       <div>
         {heading}
-        {src ? <audio src={src} controls className="w-full" /> : <MediaPlaceholder Icon={AudioLines} label="No audio source" />}
+        {src ? <audio preload="none" src={src} controls className="w-full" /> : <MediaPlaceholder Icon={AudioLines} label="No audio source" />}
         {instruction}
       </div>
     );
