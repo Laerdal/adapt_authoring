@@ -534,14 +534,31 @@ export default function ExportPwaDialog({
               {phase === "review" && hasWarnings && !hasErrors && (
                 <div className="flex flex-col gap-1.5 rounded-[var(--radius-lg)] bg-[var(--life-color-bg-surface-subtle)] border border-[var(--life-color-border-subtle)] p-3">
                   <div className="flex items-start gap-3">
+                    {/* Visually-hidden native input (real checkbox semantics) + an explicit indicator, same pattern as
+                        components/common/Checkbox.tsx, so the checked state is always drawn. */}
                     <input
                       id="pwa-ack-warnings"
                       type="checkbox"
-                      className="life-check mt-0.5"
+                      className="sr-only peer"
                       checked={state.acknowledged}
                       aria-describedby={serverAckError ? "pwa-ack-error" : undefined}
                       onChange={(event) => onAcknowledge?.(event.target.checked)}
                     />
+                    <label
+                      htmlFor="pwa-ack-warnings"
+                      aria-hidden="true"
+                      className={`mt-0.5 w-5 h-5 shrink-0 rounded-[var(--radius-sm)] border-2 flex items-center justify-center cursor-pointer transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--life-primary-400)] ${
+                        state.acknowledged
+                          ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]"
+                          : "bg-white border-[var(--life-neutral-500)] hover:border-[var(--life-primary-500)] hover:bg-[var(--life-primary-050)]"
+                      }`}
+                    >
+                      {state.acknowledged && (
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      )}
+                    </label>
                     <label htmlFor="pwa-ack-warnings" className="text-sm font-semibold text-[var(--life-color-text-default)] cursor-pointer">
                       Continue with warnings
                       <span className="block text-xs font-normal text-[var(--life-color-text-muted)]">Learners will still be able to complete the course offline.</span>
