@@ -706,8 +706,12 @@ export default function ExportPwaDialog({
                     <Spinner size={18} className="mt-0.5 shrink-0 text-[var(--life-primary-500)]" />
                     <div>
                       <p className="text-sm font-bold text-[var(--life-color-text-default)]">{runningLabel}</p>
-                      {withLink && (
+                      {withLink ? (
                         <p className="text-xs text-[var(--life-neutral-700)]">Preparing and verifying the offline course. Sharing actions appear only when the link is ready.</p>
+                      ) : (
+                        <p className="text-xs text-[var(--life-neutral-700)]" data-testid="pwa-cdn-unavailable-running">
+                          No learner link will be created: {cdn.reason || "CDN publishing isn't configured"}. You can download the package when it's ready.
+                        </p>
                       )}
                     </div>
                   </div>
