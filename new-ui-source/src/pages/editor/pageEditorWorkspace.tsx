@@ -14430,7 +14430,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
         />
 
         {pwaExport.state.phase && (
-          <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} />
+          <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} />
         )}
 
         {publishDialogPhase && (

@@ -3265,7 +3265,7 @@ function CourseCreationCenterContent() {
         />
       )}
       {pwaExport.state.phase && (
-        <ExportPwaDialog state={pwaExport.state} courseTitle={title} onConfirm={pwaExport.start} onClose={pwaExport.close} />
+        <ExportPwaDialog state={pwaExport.state} courseTitle={title} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} />
       )}
       <AiAssistant context="Course Creation Center" suggestions={[
         'How do I set up my course structure?',

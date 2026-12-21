@@ -7,8 +7,9 @@ HOW TO USE
 1. Upload the contents of this zip to any static web host that serves over HTTPS
    (or test locally on http://localhost). Keep index.html, sw.js and
    manifest.webmanifest in the same folder.
-2. Open index.html once while online. The service worker downloads every file of
-   the course (this can take a while for large courses). Wait until it finishes.
+2. Open index.html once while online. The course starts straight away and the
+   service worker downloads every file of the course in the background (this can
+   take a while for large courses). Keep the page open until the download is done.
 3. After that the course starts offline, and can be installed from the browser
    ("Install app" / "Add to Home screen").
 

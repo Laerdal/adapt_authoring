@@ -53,6 +53,8 @@ class ApiClient {
         // back to that field too so callers see the server's real error text.
         const err = new Error(error.message || error.error || error.statusCode || `HTTP ${response.status}`);
         (err as Error & { status?: number }).status = response.status;
+        // Machine-readable code some endpoints send (e.g. the PWA routes: PWA_ICON_INVALID).
+        if (typeof error.code === "string") (err as Error & { code?: string }).code = error.code;
         throw err;
       }
 
