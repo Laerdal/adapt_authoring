@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findSourceImages } from "./sourceImages";
 
 // A plain function, not vi.fn(): the spy re-raises a mocked rejection as an unhandled one.
 let importImpl: () => Promise<unknown> = () => Promise.resolve({ blocks: [] });
@@ -14,10 +15,13 @@ const rejectWith = (err: unknown) => { importImpl = () => Promise.reject(err); }
 
 import {
   MAX_SOURCE_FILES,
-  MAX_SOURCE_FILE_MB,
   MIN_SOURCE_CHARS,
   blocksToPlainText,
   meaningfulLength,
+  outlineOf,
+  slimSourceBlocks,
+  textToBlocks,
+  composeSourceText,
   readSourceFile,
   sourceKey,
   validateSourceFile
@@ -116,10 +120,11 @@ describe("source files", () => {
     expect((await readSourceFile(file("b.pdf"))).error).toMatch(/server/i);
   });
 
-  it("rejects the wrong type, an empty file and an oversized file before uploading", async () => {
+  it("rejects the wrong type and an empty file before uploading", async () => {
     expect(validateSourceFile({ name: "16_program.exe", size: 10 })).toMatch(/isn't a supported file type/);
     expect(validateSourceFile({ name: "a.docx", size: 0 })).toMatch(/empty/);
-    expect(validateSourceFile({ name: "big.pdf", size: (MAX_SOURCE_FILE_MB + 1) * 1024 * 1024 })).toMatch(new RegExp(`${MAX_SOURCE_FILE_MB} MB`));
+    // The wizard sets no size limit; the server's own upload limit applies.
+    expect(validateSourceFile({ name: "big.pdf", size: 400 * 1024 * 1024 })).toBeNull();
     expect(validateSourceFile({ name: "ok.pptx", size: 5 * 1024 * 1024 })).toBeNull();
 
     const r = await readSourceFile(file("16_program.exe"));
@@ -130,5 +135,46 @@ describe("source files", () => {
   it("gives the same file the same key, so a duplicate can be spotted", () => {
     expect(sourceKey(file("Guide.DOCX", 500, 7))).toBe(sourceKey(file("guide.docx", 500, 7)));
     expect(sourceKey(file("guide.docx", 500, 7))).not.toBe(sourceKey(file("guide.docx", 501, 7)));
+  });
+
+  it("keeps the whole file as blocks for Samaritan and the headings of all of it", async () => {
+    const blocks = [
+      { id: "1", type: "heading", props: { level: 1 }, content: [{ type: "text", text: "Guide", styles: {} }], children: [] },
+      { id: "2", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Part one", styles: {} }], children: [] },
+      { id: "3", type: "paragraph", content: [{ type: "text", text: "Body text that is long enough to count as real content. ".repeat(4), styles: {} }], children: [] }
+    ];
+    resolveWith({ blocks });
+    const r = await readSourceFile(file("guide.docx"));
+    expect(r.blocks).toHaveLength(3);
+    expect(r.outline).toBe("- Guide\n  - Part one");
+  });
+
+  it("is not limited by size: a long file's blocks are all kept even though the objectives text is clipped", () => {
+    const blocks = Array.from({ length: 400 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: `Paragraph ${i} ` + "word ".repeat(20), styles: {} }], children: [] }));
+    expect(slimSourceBlocks(blocks)).toHaveLength(400);
+    const long = { name: "a.docx", status: "ready" as const, text: blocksToPlainText(blocks), outline: "- Guide" };
+    const composed = composeSourceText([long]);
+    expect(composed.truncated).toBe(true);
+    expect(composed.text).toContain("[Headings of the whole file]");
+  });
+
+  it("reduces a usable picture to its number and drops its file-name caption", () => {
+    const picture = { id: "9", type: "sbComponent", props: { kind: "image", title: "", data: JSON.stringify({ image: { link: "data:image/png;base64,iVBORw0KGgo=", alt: "" } }) }, children: [] };
+    const caption = { id: "8", type: "paragraph", content: [{ type: "text", text: "Chart-A.png", styles: {} }], children: [] };
+    const blocks = [caption, picture];
+    const found = findSourceImages(blocks);
+    const slim = slimSourceBlocks(blocks, found) as Array<{ props: { data: string } }>;
+    expect(slim).toHaveLength(1);
+    expect(JSON.parse(slim[0].props.data)).toEqual({ image: { alt: "Chart-A", ref: 1 } });
+    expect(slim[0].props.data).not.toContain("base64");
+  });
+
+  it("turns .md and .txt into the same blocks the importer returns", () => {
+    const md = textToBlocks("# Title\n\n## Part\nSome text\nmore text\n\n- one\n- two\n1. first", true) as Array<{ type: string; props?: { level: number }; content: Array<{ text: string }> }>;
+    expect(md.map((b) => b.type)).toEqual(["heading", "heading", "paragraph", "bulletListItem", "bulletListItem", "numberedListItem"]);
+    expect(md[2].content[0].text).toBe("Some text more text");
+    const txt = textToBlocks("Line one\nLine two\n\nLine three", false) as Array<{ type: string }>;
+    expect(txt.map((b) => b.type)).toEqual(["paragraph", "paragraph", "paragraph"]);
+    expect(outlineOf(md)).toBe("- Title\n  - Part");
   });
 });

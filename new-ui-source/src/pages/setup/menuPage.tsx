@@ -1060,7 +1060,7 @@ export function MenuPage({
     ...DEFAULT_CONFIG,
     menuStyle: mapMenuNameToStyle(initialMenuName),
   });
-  const [openAcc, setOpenAcc] = useState("behavior");
+  const [openAcc, setOpenAcc] = useState("logo");
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
@@ -1236,12 +1236,18 @@ export function MenuPage({
         await Promise.all(removedFieldNames.map((fieldName) => removeCourseAssetMappings(courseId, fieldName)));
       }
 
+      // PERF-GUARD:BEGIN menu-save-asset-churn | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // PERF: a link that is already mapped to the same asset in the DATABASE needs no delete+create
+      // (3 requests per link on every save). Compared against a fresh read, never local state, so a
+      // mapping changed elsewhere is still corrected.
+      const liveMappings: Record<string, string> = currentLinks.length ? await getCourseAssetMappings(courseId) : {};
       const upserts: Array<Promise<void>> = [];
       for (const link of currentLinks) {
         const fieldName = toCourseAssetFieldName(link);
         if (!fieldName) continue;
         const assetId = buildCourseAssetLinkCandidates(link).map((candidate) => assetLinkIdMap[candidate]).find(Boolean);
         if (!assetId) continue;
+        if (liveMappings[fieldName] === assetId) continue;
         upserts.push(
           removeCourseAssetMappings(courseId, fieldName).then(() => createCourseAssetMapping(courseId, fieldName, assetId))
         );
@@ -1250,11 +1256,16 @@ export function MenuPage({
         await Promise.all(upserts);
       }
 
+      // PERF-GUARD:END menu-save-asset-churn
       const selectedMenuLabel = mapMenuStyleToLabel(config.menuStyle);
-      if (selectedMenuLabel) {
+      // PERF-GUARD:BEGIN menu-save-makeitso | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // PERF: makeitso always flags the course for a full grunt rebuild on the server, so only call it
+      // when the user actually changed the menu style (it was applied on every save, changed or not).
+      if (selectedMenuLabel && config.menuStyle !== savedConfig.menuStyle) {
         await applyMenuSelectionToCourse(courseId, selectedMenuLabel);
       }
 
+      // PERF-GUARD:END menu-save-makeitso
       const payload = buildCourseMenuSettingsPayload(config, activeCourseMenuSettings);
       await updateCourseMenuSettings(courseId, payload);
 
@@ -1310,7 +1321,6 @@ export function MenuPage({
           </div>
 
           <div className="mb-7">
-            <SectionHeader label="Menu Style" required />
             <div className="flex gap-3.5">
               <StyleCard id="life" selected={config.menuStyle === "life"} onSelect={() => set("menuStyle", "life")} label="LIFE Menu" description="A structured sidebar navigation following the LIFE design standard. Ideal for multi-module courses with a persistent left rail." />
               <StyleCard id="overview" selected={config.menuStyle === "overview"} onSelect={() => set("menuStyle", "overview")} label="Overview Menu" description="A list-based overview of all course sections with progress indicators. Great for learners who want a clear sense of where they are." />
@@ -1426,6 +1436,7 @@ export function MenuPage({
               </div>
             </MenuAccordion>
 
+            {config.menuStyle === "life" || config.menuStyle === "overview" ? (
             <MenuAccordion title={getSchemaLabel(menuSchema, "Behavior")} hint={getSchemaHint(menuSchema)} open={openAcc === "behavior"} onToggle={() => setOpenAcc((p) => (p === "behavior" ? "" : "behavior"))}>
               <MenuCheckbox
                 id="menu-skip-submenu"
@@ -1446,6 +1457,7 @@ export function MenuPage({
                 />
               </div>
             </MenuAccordion>
+            ) : null}
           </div>
 
           <div className="mt-auto pt-6 w-full">

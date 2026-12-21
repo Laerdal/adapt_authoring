@@ -76,6 +76,7 @@ interface PageEditorTopBarProps {
   onSave: () => void;
   onSelectPreflight: () => void;
   onSelectPublish: () => void;
+  onSelectPublishToKnowledgeHub: () => void;
   onSelectExportPwa?: () => void;
   onOpenCourseSettings: () => void;
   onOpenStoryboard: () => void;
@@ -121,6 +122,7 @@ export default function PageEditorTopBar({
   onSave,
   onSelectPreflight,
   onSelectPublish,
+  onSelectPublishToKnowledgeHub,
   onSelectExportPwa,
   onOpenCourseSettings,
   onOpenStoryboard,
@@ -159,7 +161,7 @@ export default function PageEditorTopBar({
         <span className="hidden lg:inline">{isSaving ? "Saving..." : "Save"}</span>
       </button>
 
-      <PublishMenuButton onSelectPreflight={onSelectPreflight} onSelectPublish={onSelectPublish} onSelectExportPwa={onSelectExportPwa} />
+      <PublishMenuButton onSelectPreflight={onSelectPreflight} onSelectPublish={onSelectPublish} onSelectPublishToKnowledgeHub={onSelectPublishToKnowledgeHub} onSelectExportPwa={onSelectExportPwa} />
       <button
         type="button"
         onClick={() => setIsGuideOpen(true)}

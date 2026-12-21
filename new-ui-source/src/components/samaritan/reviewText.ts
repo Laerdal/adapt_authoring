@@ -16,7 +16,24 @@ const COMPONENT_NAMES: Record<string, string> = {
   narrative: "narrative",
   accordion: "accordion",
   graphic: "image",
-  media: "media"
+  media: "media",
+  "laerdal-narrative": "narrative",
+  "laerdal-checklist": "checklist",
+  matching: "matching question",
+  sentenceOrdering: "ordering question",
+  textinput: "text-input question",
+  slider: "slider question",
+  "laerdal-slider": "slider question",
+  "laerdal-media": "media",
+  "laerdal-h5p": "H5P content",
+  h5p: "H5P content",
+  "laerdal-form": "form",
+  "laerdal-hotgraphic": "hotspot graphic",
+  hotgraphic: "hotspot graphic",
+  hotgrid: "hotgrid",
+  actionplan: "action plan",
+  "laerdal-actionplan": "action plan",
+  assessmentResults: "assessment results"
 };
 
 export function componentName(component: unknown): string {

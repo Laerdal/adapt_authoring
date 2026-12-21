@@ -1,0 +1,24 @@
+{
+  "architect": "@VadirajJoshi-Laerdal",
+  "regions": [
+    { "id": "studio-fingerprint", "file": "routes/studio/index.js", "summary": "Shell fingerprint: config + course doc + plugin VERSIONS only, never the content tree (ADAPT-3854)." },
+    { "id": "studio-ensure", "file": "routes/studio/index.js", "summary": "/studio/ensure: restore a cached shell for new courses (no grunt), never assemble the course - but ALWAYS drop the cached live JSON (freshness)." },
+    { "id": "studio-nodes", "file": "routes/studio/index.js", "summary": "/studio/.../nodes: FRESH per-node canvas JSON straight from the DB, never from the live-JSON cache." },
+    { "id": "studio-fingerprint-assembler", "file": "lib/outputmanager.js", "summary": "getCourseFingerprintJSON / getPluginVersions: cheap fingerprint inputs incl. plugin versions." },
+    { "id": "studio-nodes-assembler", "file": "lib/outputmanager.js", "summary": "getCourseNodesJSON: per-node JSON through the SAME retrieve/exportResults/flatten pipeline as the live course JSON; never cached." },
+    { "id": "canvas-node-transform", "file": "lib/canvasNode.js", "summary": "Single shared DB-doc -> framework-JSON transform used by sanitizeCourseJSON and the nodes route." },
+    { "id": "client-get-coalescing", "file": "new-ui-source/src/api/client.ts", "summary": "In-flight GET coalescing (NOT a cache): deep copies, allowlist, cleared around every write." },
+    { "id": "client-write-invalidation", "file": "new-ui-source/src/api/client.ts", "summary": "Every write clears the GET join table at start and end (read-your-writes)." },
+    { "id": "client-write-fetch", "file": "new-ui-source/src/api/client.ts", "summary": "writeFetch(): direct-fetch writes (uploads/imports) must also clear the GET join table." },
+    { "id": "canvas-patch", "file": "new-ui-source/src/helpers/canvasPatch.ts", "summary": "Model-first canvas: patch live framework models in place; allowlists, atomic apply, reload fallback." },
+    { "id": "editor-title-ref", "file": "new-ui-source/src/pages/editor/pageEditorWorkspace.tsx", "summary": "Course title is read through a ref so typing never reloads the structure/canvas." },
+    { "id": "editor-structure-load-deps", "file": "new-ui-source/src/pages/editor/pageEditorWorkspace.tsx", "summary": "loadStructureFromDatabase must NOT depend on courseTitle (per-keystroke reload bug)." },
+    { "id": "editor-save-asset-churn", "file": "new-ui-source/src/pages/editor/pageEditorWorkspace.tsx", "summary": "Save skips asset-mapping delete+create when a fresh DB read already matches." },
+    { "id": "editor-canvas-patch-plan", "file": "new-ui-source/src/pages/editor/pageEditorWorkspace.tsx", "summary": "Decides whether a save can patch the canvas in place or must reload it." },
+    { "id": "editor-canvas-patch-apply", "file": "new-ui-source/src/pages/editor/pageEditorWorkspace.tsx", "summary": "Patches the canvas after Save; any failure reloads (never leaves it stale)." },
+    { "id": "menu-save-asset-churn", "file": "new-ui-source/src/pages/setup/menuPage.tsx", "summary": "Menu save skips asset-mapping churn when the DB already matches." },
+    { "id": "menu-save-makeitso", "file": "new-ui-source/src/pages/setup/menuPage.tsx", "summary": "makeitso (forces a grunt rebuild) only when the menu style really changed." },
+    { "id": "completion-delta-save", "file": "new-ui-source/src/pages/setup/completionProgressPage.tsx", "summary": "Completion save writes only the groups whose built payload changed." },
+    { "id": "lazy-routes", "file": "new-ui-source/src/routes.tsx", "summary": "Pages are lazy chunks so the dashboard does not download the editor/setup/storyboard." }
+  ]
+}

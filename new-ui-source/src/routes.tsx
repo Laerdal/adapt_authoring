@@ -1,19 +1,25 @@
+import { lazy } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider, useRouteError } from 'react-router-dom'
 import RootLayout from './components/layout/RootLayout'
 import DashboardLayout from './components/layout/DashboardLayout'
 import HomePage from './pages/HomePage'
-import NewCoursePage from './pages/NewCoursePage'
-import SetupPage from './pages/SetupPage'
-import CoursePreviewPage from './pages/CoursePreviewPage'
-import PageEditorPage from './pages/editor/pageEditorPage'
-import StoryboardPage from './pages/StoryboardPage'
-import CourseStructureDemoPage from './pages/CourseStructureDemoPage'
-import UserManagementPage from './pages/UserManagementPage'
-import AssetManagementPage from './pages/AssetManagementPage'
-import TemplateManagementPage from './pages/TemplateManagementPage'
-import PluginManagementPage from './pages/PluginManagementPage'
 import { canAccessCourseSettings, canAccessDashboardSection, type DashboardSection, useAuth } from '@/context/AuthContext'
 import ErrorDialog from './components/common/ErrorDialog'
+
+// PERF-GUARD:BEGIN lazy-routes | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+// PERF: every page except the dashboard landing page is its own chunk. Before, the first dashboard visit
+// downloaded the editor, the setup wizard (SetupPage alone is >3k lines) and the storyboard editor too.
+const NewCoursePage = lazy(() => import('./pages/NewCoursePage'))
+const SetupPage = lazy(() => import('./pages/SetupPage'))
+const CoursePreviewPage = lazy(() => import('./pages/CoursePreviewPage'))
+const PageEditorPage = lazy(() => import('./pages/editor/pageEditorPage'))
+const StoryboardPage = lazy(() => import('./pages/StoryboardPage'))
+const CourseStructureDemoPage = lazy(() => import('./pages/CourseStructureDemoPage'))
+const UserManagementPage = lazy(() => import('./pages/UserManagementPage'))
+const AssetManagementPage = lazy(() => import('./pages/AssetManagementPage'))
+const TemplateManagementPage = lazy(() => import('./pages/TemplateManagementPage'))
+const PluginManagementPage = lazy(() => import('./pages/PluginManagementPage'))
+// PERF-GUARD:END lazy-routes
 
 function RootRouteError() {
   const error = useRouteError() as Error | null;

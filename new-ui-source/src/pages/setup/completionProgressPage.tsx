@@ -1079,7 +1079,7 @@ export function CompletionProgressPage({
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
   type Section = "completionRules" | "completionFeedback" | "resumeBookmarking" | "progressIndicators" | "timeEstimate";
-  const [openSection, setOpenSection] = useState<Section | "">("");
+  const [openSection, setOpenSection] = useState<Section | "">("completionRules");
   const acc = (id: Section) => ({
     open: openSection === id,
     onToggle: () => setOpenSection((s) => (s === id ? "" : id)),
@@ -1276,66 +1276,90 @@ export function CompletionProgressPage({
     setSaving(true);
     setToast(null);
     try {
-      const nextCompletionCriteria = completionCriteriaFromRules(cfg.courseCompletionRules, completionCriteria);
-      const nextCompletionNotifier = completionNotifierToCourse(cfg, completionNotifier);
-      const nextBookmarking: BookmarkingConfig = {
-        _isEnabled: cfg.bookmarkingEnabled,
-        _level: cfg.bookmarkingLevel,
-        _location: cfg.bookmarkingReturn,
-        _showPrompt: cfg.bookmarkingShowPrompt,
-        _autoRestore: cfg.bookmarkingAutoRestore,
-        title: cfg.bookmarkingPromptTitle,
-        body: cfg.bookmarkingPromptMessage,
-        _buttons: {
-          yes: cfg.bookmarkingPromptYes,
-          no: cfg.bookmarkingPromptNo,
-        },
+      // PERF-GUARD:BEGIN completion-delta-save | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // The exact payload each group would write, built from any settings snapshot. PERF: building it for
+      // BOTH the current and the last-saved snapshot lets us write only the groups whose payload really
+      // changed (before: all 8 groups, each a read-merge-write, on every save - 13 writes for one toggle).
+      // Comparing built payloads (not hand-picked fields) means a new field can never be silently skipped.
+      const buildPayloads = (c: CompletionProgressSettings) => {
+        const bookmarking: BookmarkingConfig = {
+          _isEnabled: c.bookmarkingEnabled,
+          _level: c.bookmarkingLevel,
+          _location: c.bookmarkingReturn,
+          _showPrompt: c.bookmarkingShowPrompt,
+          _autoRestore: c.bookmarkingAutoRestore,
+          title: c.bookmarkingPromptTitle,
+          body: c.bookmarkingPromptMessage,
+          _buttons: {
+            yes: c.bookmarkingPromptYes,
+            no: c.bookmarkingPromptNo,
+          },
+        };
+        const assessment: AssessmentConfig = {
+          _isEnabled: c.assessmentCompletionEnabled,
+          _isPercentageBased: c.assessmentIsPercentageBased,
+          _scoreToPass: c.assessmentScoreToPass,
+          _correctToPass: c.assessmentCorrectToPass,
+        };
+        const adaptiveContent: AdaptiveContentConfig = {
+          _isEnabled: c.adaptiveContentEnabled,
+          _shouldSubmitScore: c.adaptiveContentShouldSubmitScore,
+          _diagnosticAssessmentId: c.adaptiveContentDiagnosticAssessmentId,
+          _finalAssessmentId: c.adaptiveContentFinalAssessmentId,
+        };
+        const estimatedTime: CourseEstimatedTimeSettings = {
+          _isEnabled:      c.timeEnabled,
+          _debugEnabled:   false,
+          _attachTo:       "",
+          iconClass:       c.timeIconClass,
+          textBefore:      c.timeTextBefore,
+          textAfter:       c.timeTextAfter,
+          moduleCompleted: c.timeTextCompleted,
+        };
+        return {
+          criteria: completionCriteriaFromRules(c.courseCompletionRules, completionCriteria),
+          bookmarking,
+          assessment,
+          adaptiveContent,
+          estimatedTime,
+          pageLevelProgress: {
+            progressBarStyle: c.progressBarStyle,
+            progressIndicators: c.progressIndicators,
+            progressIndicatorEnabled: c.progressIndicatorEnabled,
+            progressIndicatorText: c.progressIndicatorText,
+            progressIndicatorAriaLabel: c.progressIndicatorAriaLabel,
+            progressType: c.progressType,
+            progressFormat: c.progressFormat,
+          },
+          notifierEnabled: c.completionNotifierEnabled,
+          notifier: completionNotifierToCourse(c, completionNotifier),
+        };
       };
-      const nextAssessment: AssessmentConfig = {
-        _isEnabled: cfg.assessmentCompletionEnabled,
-        _isPercentageBased: cfg.assessmentIsPercentageBased,
-        _scoreToPass: cfg.assessmentScoreToPass,
-        _correctToPass: cfg.assessmentCorrectToPass,
-      };
-      const nextAdaptiveContent: AdaptiveContentConfig = {
-        _isEnabled: cfg.adaptiveContentEnabled,
-        _shouldSubmitScore: cfg.adaptiveContentShouldSubmitScore,
-        _diagnosticAssessmentId: cfg.adaptiveContentDiagnosticAssessmentId,
-        _finalAssessmentId: cfg.adaptiveContentFinalAssessmentId,
-      };
-      const changedFields: Partial<CourseTechnicalSettings> = {
-        _id: configId,
-        _courseId: courseId,
-        _completionCriteria: nextCompletionCriteria,
-      };
+      const next = buildPayloads(cfg);
+      const previous = buildPayloads(saved);
+      const changed = (group: keyof typeof next) => JSON.stringify(next[group]) !== JSON.stringify(previous[group]);
+      const nextCompletionCriteria = next.criteria;
+      const nextCompletionNotifier = next.notifier;
 
-      const nextEstimatedTime: CourseEstimatedTimeSettings = {
-        _isEnabled:      cfg.timeEnabled,
-        _debugEnabled:   false,
-        _attachTo:       "",
-        iconClass:       cfg.timeIconClass,
-        textBefore:      cfg.timeTextBefore,
-        textAfter:       cfg.timeTextAfter,
-        moduleCompleted: cfg.timeTextCompleted,
-      };
-
-      await updateCourseTechnicalSettings(configId, changedFields);
-      await saveCourseBookmarkingSettings(courseId, nextBookmarking);
-      await saveCourseAssessmentSettings(courseId, nextAssessment);
-      await saveCourseAdaptiveContentSettings(courseId, nextAdaptiveContent);
-      await saveCourseEstimatedTimeSettings(courseId, nextEstimatedTime);
-      await saveCoursePageLevelProgressSettings(courseId, {
-        progressBarStyle: cfg.progressBarStyle,
-        progressIndicators: cfg.progressIndicators,
-        progressIndicatorEnabled: cfg.progressIndicatorEnabled,
-        progressIndicatorText: cfg.progressIndicatorText,
-        progressIndicatorAriaLabel: cfg.progressIndicatorAriaLabel,
-        progressType: cfg.progressType,
-        progressFormat: cfg.progressFormat,
-      });
-      await setCompletionNotifierEnabledInConfig(configId, courseId, cfg.completionNotifierEnabled);
+      if (changed("criteria")) {
+        const changedFields: Partial<CourseTechnicalSettings> = {
+          _id: configId,
+          _courseId: courseId,
+          _completionCriteria: nextCompletionCriteria,
+        };
+        await updateCourseTechnicalSettings(configId, changedFields);
+      }
+      if (changed("bookmarking")) await saveCourseBookmarkingSettings(courseId, next.bookmarking);
+      if (changed("assessment")) await saveCourseAssessmentSettings(courseId, next.assessment);
+      if (changed("adaptiveContent")) await saveCourseAdaptiveContentSettings(courseId, next.adaptiveContent);
+      if (changed("estimatedTime")) await saveCourseEstimatedTimeSettings(courseId, next.estimatedTime);
+      if (changed("pageLevelProgress")) await saveCoursePageLevelProgressSettings(courseId, next.pageLevelProgress);
+      // Toggling the notifier extension must still be followed by the notifier write below.
+      const notifierToggled = changed("notifierEnabled");
+      if (notifierToggled) await setCompletionNotifierEnabledInConfig(configId, courseId, next.notifierEnabled);
       // Write notifier settings last to avoid later extension updates clobbering message fields.
-      await saveCourseCompletionNotifier(courseId, nextCompletionNotifier);
+      if (notifierToggled || changed("notifier")) await saveCourseCompletionNotifier(courseId, nextCompletionNotifier);
+      // PERF-GUARD:END completion-delta-save
       setCompletionCriteria(nextCompletionCriteria);
       setCompletionNotifier(nextCompletionNotifier);
       setSaved({

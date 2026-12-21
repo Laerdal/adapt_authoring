@@ -32,6 +32,7 @@ import ExportMenu, { ExportStatusPopup } from "../components/importExport/Export
 import ExportPdfPage from "../components/importExport/ExportPdfPage";
 import { runExportSourceAction } from "../helpers/importExportHelper";
 import { PreflightValidatorPage } from "./setup/preflightValidatorPage";
+import { PublishToKnowledgeHubPage } from "./setup/publishToKnowledgeHubPage";
 import PublishMenuButton from "../components/publish/PublishMenuButton";
 import PublishCourseDialog, { type PublishCoursePhase } from "../components/publish/PublishCourseDialog";
 import ExportPwaDialog from "../components/publish/ExportPwaDialog";
@@ -2698,7 +2699,9 @@ function CourseCreationCenterContent() {
       ? "storyboarding"
       : initialPanel === "publish"
         ? "publish"
-        : initialPanel === "export-pdf"
+        : initialPanel === "publish-knowledge-hub"
+          ? "publish-knowledge-hub"
+          : initialPanel === "export-pdf"
           ? "export-pdf"
           : "overview",
   );
@@ -2922,6 +2925,8 @@ function CourseCreationCenterContent() {
         return <TranslationPage courseId={courseId} courseTitle={title} />;
       case "publish":
         return <PreflightValidatorPage courseId={courseId} onNavigationRequest={setActiveNav} />;
+      case "publish-knowledge-hub":
+        return <PublishToKnowledgeHubPage courseId={courseId} courseTitle={title} onNavigationRequest={setActiveNav} />;
       case "export-pdf":
         if (canExportCourse) {
           return (
@@ -3086,9 +3091,10 @@ function CourseCreationCenterContent() {
           )}
 
             <PublishMenuButton
-              active={activeNav === "publish"}
+              active={activeNav === "publish" || activeNav === "publish-knowledge-hub"}
               onSelectPreflight={() => handleNavigation("publish")}
               onSelectPublish={() => requestGuardedAction(openPublishDialog)}
+              onSelectPublishToKnowledgeHub={() => handleNavigation("publish-knowledge-hub")}
               onSelectExportPwa={() => requestGuardedAction(pwaExport.open)}
             />
             <button

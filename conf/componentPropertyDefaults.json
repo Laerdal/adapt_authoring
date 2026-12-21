@@ -1636,7 +1636,7 @@
   "laerdal-text": {
     "title": "Enter section title",
     "displayTitle": "Enter section title",
-    "body": "<p><meta content=\"text/html; charset=us-ascii\" http-equiv=\"Content-Type\"><style>a { text-decoration: none; color: #464feb; } tr th, tr td { border: 1px solid #e6e6e6; } tr th { background-color: #f5f5f5; }</style></p><div style=\"font-family:'Segoe UI';font-size:14px;font-style:normal;font-weight:400;line-height:20px;\">Add your content here...</div>",
+    "body": "<p>Add your content here...</p>",
     "properties._supportedLayout": "both",
     "properties.instruction": "",
     "properties.subtitle": ""

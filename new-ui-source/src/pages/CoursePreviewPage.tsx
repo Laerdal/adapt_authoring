@@ -524,6 +524,7 @@ export default function CoursePreviewPage() {
             disabled={quickEditEnabled}
             onSelectPreflight={() => runWithQuickEditGuard(() => navigate(`/course/${id}/setup?panel=publish`))}
             onSelectPublish={() => runWithQuickEditGuard(openPublishDialog)}
+            onSelectPublishToKnowledgeHub={() => runWithQuickEditGuard(() => navigate(`/course/${id}/setup?panel=publish-knowledge-hub`))}
             onSelectExportPwa={() => runWithQuickEditGuard(pwaExport.open)}
           />
         </div>

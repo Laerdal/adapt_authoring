@@ -117,6 +117,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts # postinstall (installPlugins.js) needs a conf/config.json; tests do not
       - run: ./node_modules/.bin/mocha ./test/storyboard.commentStatus.js
+      # Studio performance guard + the DB-free guard tests (see .github/PERFORMANCE-GUARD.md); verified to pass without conf/config.json
+      - run: ./node_modules/.bin/mocha ./test/perf.guard.js ./test/studio.fingerprintPerf.js ./test/studio.canvasNodes.js
 
   test-new-ui:
     runs-on: ubuntu-22.04

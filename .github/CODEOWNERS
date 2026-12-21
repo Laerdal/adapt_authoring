@@ -1,0 +1,15 @@
+# Studio performance programme (Dec 2026): these files hold architect-owned logic.
+# See .github/PERFORMANCE-GUARD.md. Pull requests touching them request the architect as reviewer.
+# (To make this binding, enable "Require review from Code Owners" on the protected branch.)
+/routes/studio/index.js                                              @VadirajJoshi-Laerdal
+/lib/outputmanager.js                                                @VadirajJoshi-Laerdal
+/lib/canvasNode.js                                                   @VadirajJoshi-Laerdal
+/new-ui-source/src/api/client.ts                                     @VadirajJoshi-Laerdal
+/new-ui-source/src/helpers/canvasPatch.ts                            @VadirajJoshi-Laerdal
+/new-ui-source/src/pages/editor/pageEditorWorkspace.tsx              @VadirajJoshi-Laerdal
+/new-ui-source/src/pages/setup/menuPage.tsx                          @VadirajJoshi-Laerdal
+/new-ui-source/src/pages/setup/completionProgressPage.tsx            @VadirajJoshi-Laerdal
+/new-ui-source/src/routes.tsx                                        @VadirajJoshi-Laerdal
+/.github/PERFORMANCE-GUARD.md                                        @VadirajJoshi-Laerdal
+/.github/perf-guard.json                                             @VadirajJoshi-Laerdal
+/scripts/perf-guard.js                                               @VadirajJoshi-Laerdal

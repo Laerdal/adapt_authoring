@@ -60,6 +60,7 @@ import {
   getComponentBehaviourSchema,
   getComponentExtensionSchema,
   getCourseAssetMappings,
+  fetchCanvasNodes,
   getCourseAssetIdMap,
   getCourseBootstrapData,
   getCourseExtensions,
@@ -109,6 +110,7 @@ import {
 } from "../../constants/structureDefaults";
 import { useAuth } from "../../context/AuthContext";
 import { getSchemaHint, getSchemaLabel, getSchemaNode } from "../../helpers/setupInfoSchema";
+import { createAdaptCanvasHost, isCanvasPatchEnabled, patchCanvasAfterSave, planCanvasPatch } from "../../helpers/canvasPatch";
 import { ON_SCREEN_CLASS_LABELS, getEffectiveOnScreen, toLocalOnScreen, getOnScreenClassLabel, getOnScreenClassOptions, resolveOnScreenInheritance, serializeOnScreenSettings, type GlobalOnScreenConfig, type OnScreenLevel, type OnScreenSettings } from "../../helpers/onScreenSettings";
 
 interface PreviewBuildResponse {
@@ -3426,6 +3428,13 @@ export default function CourseEditor({
   const [leftPanelWidth, setLeftPanelWidth] = useState(LEFT_PANEL_DEFAULT_WIDTH);
   const [isResizingLeftPanel, setIsResizingLeftPanel] = useState(false);
   const [courseTitle, setCourseTitle] = useState(initialTitle);
+  // PERF-GUARD:BEGIN editor-title-ref | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+  // PERF: loadStructureFromDatabase must read the latest title WITHOUT depending on it. As a
+  // dependency, every keystroke in the top-bar title box re-created the callback, re-ran the load
+  // effect (6 GETs), then ensure and an iframe reload (measured on dev: 72 requests for 6 keystrokes).
+  const courseTitleRef = useRef(courseTitle);
+  courseTitleRef.current = courseTitle;
+  // PERF-GUARD:END editor-title-ref
   const [courseDescription] = useState(initialDescription);
   // initialTheme/initialMenu arrive via React Router navigation state
   // (passed by whichever screen linked into the editor) and are only ever
@@ -3991,7 +4000,7 @@ export default function CourseEditor({
 
     try {
       const [structure, courseAssets, contentAssets] = await Promise.all([
-        refreshedStructure ?? getCourseStructure(courseId, courseTitle),
+        refreshedStructure ?? getCourseStructure(courseId, courseTitleRef.current),
         getCourseAssetMappings(courseId),
         getCourseAssetIdMap(courseId),
       ]);
@@ -4075,7 +4084,9 @@ export default function CourseEditor({
         setIsLoadingStructure(false);
       }
     }
-  }, [courseId, courseTitle]);
+  // PERF-GUARD:BEGIN editor-structure-load-deps | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+  }, [courseId]);
+  // PERF-GUARD:END editor-structure-load-deps
 
   const resolveTopicAssetPreviewUrl = useCallback((value: string): string | null => {
     const src = (value || "").trim();
@@ -4713,6 +4724,28 @@ export default function CourseEditor({
          margin math on either side that could overflow past 100% width. */
       .adapt-authoring-editing-active .component__container {
         gap: 16px !important;
+      }
+
+      /* Flipcard items are float:left with absolutely positioned faces
+         (z-index 110). A float doesn't contribute to its parent's height, so
+         when the hover title/label above it is injected or resized (e.g.
+         while just scrolling with the cursor resting over the canvas), the
+         image is not pushed with the header and paints over the title.
+         flow-root makes the widget contain its floats and clear: both keeps
+         it from rising beside/over the header; the header gets its own
+         stacking level above the faces. */
+      .component__widget {
+        display: flow-root;
+        clear: both;
+        position: relative;
+        z-index: 0;
+      }
+      .component__inner > [class*="__header"],
+      .component__inner > .component__title,
+      .component__inner > .component__body,
+      .component__inner > .component__instruction {
+        position: relative;
+        z-index: 1;
       }
 
       .adapt-authoring-selection-active .component__container:has(> .adapt-authoring-swap-positions-row) {
@@ -12002,6 +12035,13 @@ export default function CourseEditor({
         await Promise.all(removedFieldNames.map((fieldName) => removeCourseAssetMappings(courseId, fieldName)));
       }
 
+      // PERF-GUARD:BEGIN editor-save-asset-churn | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // PERF: skip the delete+create (3 requests per asset field, on EVERY save) when the DATABASE
+      // already maps the field to the same asset. One fresh read replaces 3N requests, and comparing
+      // against the DB (not local state) means a mapping changed elsewhere is still corrected.
+      const liveMappings: Record<string, string> = currentFieldNames.size
+        ? await getCourseAssetMappings(courseId)
+        : {};
       const upserts: Array<Promise<void>> = [];
       for (const fieldName of currentFieldNames) {
         const normalizedLink = `course/assets/${fieldName}`;
@@ -12010,6 +12050,7 @@ export default function CourseEditor({
           assetLinkIdMap[`/${normalizedLink}`] ||
           courseAssetMappings[fieldName];
         if (!assetId) continue;
+        if (liveMappings[fieldName] === assetId) continue;
 
         upserts.push(
           removeCourseAssetMappings(courseId, fieldName).then(() =>
@@ -12021,10 +12062,37 @@ export default function CourseEditor({
         await Promise.all(upserts);
       }
 
+      // PERF-GUARD:END editor-save-asset-churn
       const saveKeys = new Set([
         ...Object.keys(dirtyNodeKeys),
         ...committedCanvasBodyValues.map((value) => value.ownerKey),
       ]);
+
+      // PERF-GUARD:BEGIN editor-canvas-patch-plan | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // Model-first canvas (docs/studio-model-first-canvas-design.md): a save that changed only text fields of
+      // simple React components is reflected by patching the live framework models with FRESH nodes from the
+      // server, instead of reloading the whole canvas iframe. null = reload (the previous, always-correct path).
+      const findSavedComponent = (componentId: string) => {
+        for (const page of savedContentPages) {
+          for (const article of page.articles) {
+            for (const block of article.blocks) {
+              const found = block.components.find((candidate) => candidate.id === componentId);
+              if (found) return found;
+            }
+          }
+        }
+        return undefined;
+      };
+      const canvasPatchIds = planCanvasPatch({
+        enabled: isCanvasPatchEnabled(),
+        savedKeys: [...saveKeys],
+        hasStructureDraft,
+        assetMappingChanges: upserts.length,
+        pendingExtensionDisables: pendingExtensionDisableNames.size,
+        findPrevious: findSavedComponent,
+        findCurrent: findComponent,
+      });
+      // PERF-GUARD:END editor-canvas-patch-plan
       for (const key of saveKeys) {
         const [level, id] = key.split(":");
         if (!id) continue;
@@ -12231,7 +12299,18 @@ export default function CourseEditor({
       setSavedContentPages(cloneContentPages(pages));
       setDirtyNodeKeys({});
       topicBodyTargetRef.current = null;
-      setPreviewRefreshToken((current) => current + 1);
+      // PERF-GUARD:BEGIN editor-canvas-patch-apply | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
+      // Patch in place when the plan allows it; ANY failure (or no plan) reloads the canvas as before.
+      let canvasPatched = false;
+      if (canvasPatchIds && user?._tenantId) {
+        canvasPatched = await patchCanvasAfterSave({
+          ids: canvasPatchIds,
+          host: createAdaptCanvasHost(previewFrameRef.current),
+          fetchNodes: (ids) => fetchCanvasNodes(String(user._tenantId), courseId, ids),
+        });
+      }
+      if (!canvasPatched) setPreviewRefreshToken((current) => current + 1);
+      // PERF-GUARD:END editor-canvas-patch-apply
       return true;
     } catch (error) {
       console.error("Failed to save editor drafts", error);
@@ -12284,7 +12363,7 @@ export default function CourseEditor({
     action();
   }
 
-  function openSetupPanel(panel?: "storyboarding" | "publish") {
+  function openSetupPanel(panel?: "storyboarding" | "publish" | "publish-knowledge-hub") {
     if (!courseId || courseId === "new-course") return;
     const suffix = panel ? `?panel=${panel}` : "";
     runWithEditorExitGuard(() => navigate(`/course/${courseId}/setup${suffix}`));
@@ -12809,6 +12888,7 @@ export default function CourseEditor({
         }}
         onSelectPreflight={() => openSetupPanel("publish")}
         onSelectPublish={openPublishDialog}
+        onSelectPublishToKnowledgeHub={() => openSetupPanel("publish-knowledge-hub")}
         // The server exports the saved (database) content, so unsaved draft edits must be saved or discarded first.
         onSelectExportPwa={() => runWithEditorExitGuard(pwaExport.open)}
         isSaving={isSavingSelection}
