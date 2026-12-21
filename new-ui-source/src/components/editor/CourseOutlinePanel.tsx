@@ -685,6 +685,8 @@ export default function CourseOutlinePanel({
           labelColorClass="text-[var(--life-primary-700)]"
           onClick={() => {
             setActiveAddMenu(null);
+            // Choosing the topic that is already current changes no selection, so open it here.
+            setExpandedTopics({ [page.id]: true });
             onPageSelect(page.id);
           }}
           icon={<StructureIcon level="topic" size={14} className={STRUCTURE_ICON_COLOR_CLASS.topic} />}

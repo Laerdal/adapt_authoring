@@ -8521,7 +8521,8 @@ export default function CourseEditor({
       window.requestAnimationFrame(() => {
         if (crossPageScrollTokenRef.current !== attemptToken) return;
         pendingLeftPanelScrollTargetRef.current = target;
-        syncPreviewScrollFromLeftPanelRef.current?.(false);
+        // Clears the target once the scroll worked, so a later DOM change cannot pull the reader back to it.
+        syncPreviewScrollFromLeftPanelRef.current?.();
       });
     });
     // Safety net only (e.g. the target no longer exists) — not a delay.
@@ -10108,10 +10109,13 @@ export default function CourseEditor({
         if (previewFrameRef.current?.contentDocument !== doc) return;
         const win = doc.defaultView;
         if (!win) return;
-        const reachable = doc.documentElement.scrollHeight >= scrollRestoreY + win.innerHeight - 1;
+        // The course resets the scroll to the top in the same step that ends its loading screen, so restoring
+        // earlier would be undone; wait for that step before treating the position as restored.
+        const reachable = doc.documentElement.classList.contains("is-loading-hidden") &&
+          doc.documentElement.scrollHeight >= scrollRestoreY + win.innerHeight - 1;
         if (reachable) win.scrollTo(0, scrollRestoreY);
         attempts += 1;
-        if (attempts < 40 && Math.abs(win.scrollY - scrollRestoreY) > 2) window.setTimeout(restore, 100);
+        if (attempts < 40 && (!reachable || Math.abs(win.scrollY - scrollRestoreY) > 2)) window.setTimeout(restore, 100);
       };
       restore();
     } else if (!pendingLeftPanelScrollTargetRef.current && !menuSelected) {
@@ -10730,6 +10734,17 @@ export default function CourseEditor({
     hasCurrentItemRef.current = !options?.menu && !!pageId;
     if (pageId && (options?.blockId || options?.componentId) && options.articleId) {
       sectionCollapse.expandForArticle(pageId, options.articleId);
+    }
+    // The course can be navigated on its own (e.g. back to the menu) while the editor still holds the old page,
+    // so choosing that same page again changes no state and the canvas would stay where it is. Navigate it.
+    if (pageId && !options?.menu) {
+      const live = liveSelectionRef.current;
+      const doc = previewFrameRef.current?.contentDocument;
+      const shownPageId = doc?.querySelector(".page[data-adapt-id]")?.getAttribute("data-adapt-id") ?? null;
+      const srcUnchanged = live.selectedPageId === pageId && !live.menuSelected;
+      if (doc && srcUnchanged && shownPageId !== pageId && doc.documentElement.classList.contains("is-loading-hidden")) {
+        doc.defaultView?.location.assign(`#/id/${pageId}`);
+      }
     }
     if (scrollTarget) queuePreviewScrollFromLeftPanel(scrollTarget);
   }
@@ -12850,13 +12865,17 @@ export default function CourseEditor({
     const isReplacingComponent = !!componentId && targetBlock?.components.some((component) => component.id === componentId);
     if (!targetBlock || (!isReplacingComponent && targetBlock.components.length >= 2)) return;
 
-    setSelectedPageId(pageId);
-    setSelectedArticleId(articleId);
-    setSelectedBlockId(blockId);
-    setSelectedComponentId(null);
-    setHasCanvasSelection(true);
-    setRightPanelOpen(true);
-    setRightPanelType("block");
+    // Edit off: only the picker opens. The new component becomes the current item once it is added; nothing is
+    // selected and the properties panel stays shut.
+    if (editModeRef.current) {
+      setSelectedPageId(pageId);
+      setSelectedArticleId(articleId);
+      setSelectedBlockId(blockId);
+      setSelectedComponentId(null);
+      setHasCanvasSelection(true);
+      setRightPanelOpen(true);
+      setRightPanelType("block");
+    }
     setAddComponentTarget({ pageId, articleId, blockId, ...(componentId ? { componentId } : {}) });
   }
 
@@ -13560,7 +13579,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                 {(() => {
                 // Nothing selected (editor just opened, or the selection was
                 // cleared) — the panel can still be expanded by hand.
-                if (!hasCanvasSelection) {
+                if (!editMode || !hasCanvasSelection) {
                   return (
                     <div className="px-6 py-10 text-center" role="status">
                       <p className="text-[13px] font-semibold text-[var(--life-neutral-850)]">
