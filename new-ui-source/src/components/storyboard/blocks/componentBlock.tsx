@@ -52,6 +52,7 @@ function VideoView({ src, poster, className }: { src: string; poster?: string; c
         <iframe
           src={embed}
           title="Video"
+          loading="lazy"
           className="h-full w-full"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowFullScreen
@@ -59,7 +60,7 @@ function VideoView({ src, poster, className }: { src: string; poster?: string; c
       </div>
     );
   }
-  return <video src={src} poster={poster || undefined} controls className={className ?? 'w-full rounded'} />;
+  return <video preload="none" src={src} poster={poster || undefined} controls className={className ?? 'w-full rounded'} />;
 }
 
 // ── Kinds + metadata ─────────────────────────────────────────────────────────
@@ -291,8 +292,8 @@ function AssetPreview({ assetType, value }: { assetType: AssetKind; value: Asset
   if (assetType === 'h5p') return <H5pPreview asset={value} />;
   const src = safePreviewSrc(value.url, value.link);
   if (!src) return null;
-  if (assetType === 'image') return <img src={src} alt="" className="max-h-48 w-full rounded object-contain" />;
-  if (assetType === 'audio') return <audio src={src} controls className="w-full" />;
+  if (assetType === 'image') return <img loading="lazy" decoding="async" src={src} alt="" className="max-h-48 w-full rounded object-contain" />;
+  if (assetType === 'audio') return <audio preload="none" src={src} controls className="w-full" />;
   if (assetType === 'other') return null;
   return <VideoView src={src} className="max-h-64 w-full rounded" />;
 }
@@ -760,7 +761,7 @@ function PreviewImage({ src, alt, className }: { src: string; alt: string; class
       </div>
     );
   }
-  return <img src={src} alt={alt} className={`rounded-lg object-cover ${className ?? 'w-full'}`} />;
+  return <img loading="lazy" decoding="async" src={src} alt={alt} className={`rounded-lg object-cover ${className ?? 'w-full'}`} />;
 }
 
 function MediaPlaceholder({ Icon, label }: { Icon: typeof Type; label: string }) {
@@ -809,7 +810,7 @@ const instructionHtml = sanitizeEditorHtml(data.instruction);
                   <div className="font-semibold text-foreground">{it.title || `Item ${i + 1}`}</div>
                   {bodyHtml && <div className="mt-0.5 text-sm text-foreground" dangerouslySetInnerHTML={{ __html: bodyHtml }} />}
                 </div>
-                {safePreviewSrc(it.imageUrl, it.image) && <img src={safePreviewSrc(it.imageUrl, it.image)} alt="" className="h-20 w-32 shrink-0 rounded-md object-cover" />}
+                {safePreviewSrc(it.imageUrl, it.image) && <img loading="lazy" decoding="async" src={safePreviewSrc(it.imageUrl, it.image)} alt="" className="h-20 w-32 shrink-0 rounded-md object-cover" />}
               </div>
             );
           })}
@@ -852,7 +853,7 @@ const instructionHtml = sanitizeEditorHtml(data.instruction);
     return (
       <div>
         {heading}
-        {src ? <audio src={src} controls className="w-full" /> : <MediaPlaceholder Icon={AudioLines} label="No audio source" />}
+        {src ? <audio preload="none" src={src} controls className="w-full" /> : <MediaPlaceholder Icon={AudioLines} label="No audio source" />}
         {instruction}
       </div>
     );

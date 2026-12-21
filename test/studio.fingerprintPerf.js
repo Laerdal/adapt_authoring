@@ -33,12 +33,25 @@ describe('Studio ensure fingerprint (ADAPT-3854)', function () {
     body.should.match(/getCourseFingerprintJSON\s*\(/);
   });
 
-  it('the ensure handler does not pre-assemble the course or drop the live cache unconditionally', function () {
+  it('the ensure handler never pre-assembles the course (ADAPT-3854) but ALWAYS drops this course\'s cached live JSON (freshness)', function () {
     const start = studio.indexOf("server.post('/studio/ensure/");
     start.should.be.above(-1);
-    const handler = studio.slice(start, studio.indexOf('/* ----', start));
+    const handler = studio.slice(start, studio.indexOf('// PERF-GUARD:END studio-ensure', start));
+    // Assembling is the expensive part and belongs to the first JSON request, never to ensure.
     handler.should.not.match(/getSanitizedCourse\s*\(/);
-    handler.should.not.match(/^\s*liveCache\.delete/m);
+    // Dropping is free, and it is what keeps a config change visible: found on dev, where a config write (the
+    // e2e theme/menu loop; menu/theme apply and extension toggles write the DB directly, bypassing the content
+    // hooks) was served STALE by the 30 s live cache for 30 s, even after a successful ensure.
+    handler.should.match(/^\s*liveCache\.delete\(tenantId \+ ':' \+ courseId\);/m);
+    handler.should.not.match(/if \(force\) liveCache\.delete/);
+  });
+
+  it('every canvas load starts from fresh data: the Studio index page drops the cache, and config writes invalidate it', function () {
+    const index = studio.slice(studio.indexOf('function sendIndex()'), studio.indexOf('function sendIndex()') + 400);
+    index.should.match(/liveCache\.delete\(tenantId \+ ':' \+ courseId\)/);
+    studio.should.match(/\['course', 'config', 'contentobject', 'article', 'block', 'component'\]\.forEach\(function \(type\) \{/);
+    // direct-DB writers (menu/theme/preset apply) announce 'rebuildCourse' after writing; that must drop the cache too
+    studio.should.match(/app\.on\('rebuildCourse', function \(\) \{ liveCache\.clear\(\); \}\)/);
   });
 
   it('ensure restores a cached shell for a course that has no build folder yet', function () {
@@ -57,6 +70,23 @@ describe('Studio ensure fingerprint (ADAPT-3854)', function () {
     const out = read('lib/outputmanager.js');
     out.should.match(/function getPluginVersions\(/);
     out.slice(out.indexOf('getCourseFingerprintJSON = function')).should.match(/getPluginVersions\(cb\)/);
+  });
+
+  it('plugin versions are looked up by real plugin NAME (config._enabledExtensions is keyed by a short key)', function () {
+    const { OutputPlugin } = require('../lib/outputmanager');
+    const names = OutputPlugin.prototype.enabledPluginNames;
+    // how config._enabledExtensions is really stored (verified on dev): short key -> { name, version }
+    names({ trickle: { name: 'adapt-contrib-trickle', version: '4.1.0' }, 'cdn-config': { name: 'adapt-cdn-config' } })
+      .should.eql(['adapt-cdn-config', 'adapt-contrib-trickle']);
+    names([{ name: 'adapt-contrib-text' }, { name: 'adapt-contrib-mcq' }]).should.eql(['adapt-contrib-mcq', 'adapt-contrib-text']);
+    names(['b', 'a']).should.eql(['a', 'b']);
+    names({ orphan: null }).should.eql(['orphan']);
+    names(undefined).should.eql([]);
+    // and the fingerprint must use it for BOTH components and extensions (the short keys made versions '@?')
+    const body = functionBody(studio, 'computeFingerprint');
+    body.should.match(/plugin\.enabledPluginNames\(cfg\._enabledExtensions\)/);
+    body.should.match(/plugin\.enabledPluginNames\(cfg\._enabledComponents\)/);
+    body.should.not.match(/sortedNames\(cfg\._enabled(Extensions|Components)\)/);
   });
 
   it('the fingerprint assembler fetches only config + course', function () {

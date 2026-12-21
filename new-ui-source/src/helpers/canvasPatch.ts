@@ -21,10 +21,9 @@ export interface CanvasHost {
 // components (checked against the server-returned `_component`, which is authoritative) and an explicit
 // allowlist of text fields. Extend both only after their own probe.
 export const PATCHABLE_COMPONENTS = new Set(["text"]);
-// NB: the /nodes route returns retrieve(jsonOnly) + canvasNode.toCanvasNode. It does NOT run the live JSON path's
-// getContentJson extras (exportResults, flattenNestedObjects hoisting _extensions/menuSettings/themeSettings,
-// layout sort). That is harmless for these plain-text fields; before adding ANY other field, prove the shape with a
-// real-document comparison and extend the route to run the same steps.
+// NB: the /nodes route runs the SAME pipeline as the live course JSON (getContentJson: retrieve -> exportResults ->
+// flattenNestedObjects, then canvasNode.toCanvasNode), verified field-for-field on dev. Still, before adding ANY field
+// beyond plain text, prove it with a real-document comparison: values that are not plain strings are refused below.
 export const PATCHABLE_FIELDS = ["title", "displayTitle", "body", "instruction", "subtitle"] as const;
 
 function stable(value: unknown): string {

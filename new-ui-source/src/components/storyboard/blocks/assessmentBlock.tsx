@@ -143,7 +143,7 @@ function OptionImagePicker({ value, onChange }: { value: McqOption; onChange: (p
       {hasImage ? (
         <div className="flex items-start gap-2">
           {value.imageUrl ? (
-            <img src={value.imageUrl} alt={value.text || ''} className="h-20 w-24 shrink-0 rounded object-cover" />
+            <img loading="lazy" decoding="async" src={value.imageUrl} alt={value.text || ''} className="h-20 w-24 shrink-0 rounded object-cover" />
           ) : (
             <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
               <ImageIcon className="h-6 w-6" />
@@ -591,6 +591,8 @@ export const assessmentBlock = createReactBlockSpec(
                     </div>
                     {kind === 'gmcq' && safePreviewSrc(o.imageUrl, o.image) && (
                       <img
+                        loading="lazy"
+                        decoding="async"
                         src={safePreviewSrc(o.imageUrl, o.image)}
                         alt={o.text}
                         className="ml-5 mt-1 h-20 w-32 rounded object-cover"

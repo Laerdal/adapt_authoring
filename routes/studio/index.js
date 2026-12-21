@@ -18,7 +18,6 @@ const path = require('path');
 const util = require('util');
 const crypto = require('crypto');
 const fsx = require('fs-extra');
-const async = require('async');
 const database = require('../../lib/database');
 const canvasNode = require('../../lib/canvasNode');
 
@@ -147,8 +146,8 @@ function computeFingerprint(tenantId, courseId, cb) {
           fw: fwVersion,
           theme: cfg._theme ? withVersions([cfg._theme], pv.theme)[0] : null,
           menu: cfg._menu ? withVersions([cfg._menu], pv.menu)[0] : null,
-          components: withVersions(sortedNames(cfg._enabledComponents), pv.component),
-          extensions: withVersions(sortedNames(cfg._enabledExtensions), pv.extension),
+          components: withVersions(plugin.enabledPluginNames(cfg._enabledComponents), pv.component),
+          extensions: withVersions(plugin.enabledPluginNames(cfg._enabledExtensions), pv.extension),
           aiTutorDocs: sortedAiTutorDocRefs(cfg),
           compiledStyle: plugin.computeCompiledStyleFingerprint(raw)
         });
@@ -323,11 +322,19 @@ function invalidateLiveCache(data, cb) {
   cb(null, data);
 }
 
-['course', 'contentobject', 'article', 'block', 'component'].forEach(function (type) {
+['course', 'config', 'contentobject', 'article', 'block', 'component'].forEach(function (type) {
   ['create', 'update', 'destroy'].forEach(function (action) {
     origin().contentmanager.addContentHook(action, type, { when: 'post' }, invalidateLiveCache);
   });
 });
+
+// Menu / theme / theme-preset apply and config changes write the DB DIRECTLY (bypassing the content hooks above) and
+// then announce 'rebuildCourse'. Drop the cached live JSON on that event too, so no reader - not only the paths that
+// go through ensure / the index page - can be served the pre-change config for up to LIVE_TTL_MS.
+(function registerRebuildInvalidation() {
+  const app = origin();
+  if (app && typeof app.on === 'function') app.on('rebuildCourse', function () { liveCache.clear(); });
+})();
 
 function getSanitizedCourse(tenantId, courseId, cb, assembledCourse) {
   const key = tenantId + ':' + courseId;
@@ -415,10 +422,12 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
   helpers.hasCoursePermission('*', user._id, tenantId, { _id: courseId }, (error, hasPermission) => {
     if (error || !hasPermission) return next(new StudioPermissionError());
 
-    // Content freshness is guaranteed by invalidateLiveCache() on every write (plus the
-    // 30s TTL safety net), so ensure only drops the cache on an explicit force/Retry.
-    // Dropping it unconditionally made every ensure re-assemble the whole course.
-    if (force) liveCache.delete(tenantId + ':' + courseId);
+    // FRESHNESS: ensure is the sync point before a canvas load, so it ALWAYS drops this course's live cache.
+    // invalidateLiveCache() only covers writes that go through the content hooks; menu/theme apply and extension
+    // toggles update the config straight in the DB, and a cached config.json was served stale for up to 30 s
+    // (found by the dev e2e: a config change was not reflected after ensure). Dropping the cache does NOT assemble
+    // anything - the course is assembled once, by the first JSON request, and shared by the six file requests.
+    liveCache.delete(tenantId + ':' + courseId);
     const ensureStart = Date.now();
     const respond = (payload) => {
       logger.log('info', `Studio: ensure ${courseId} ${payload.built ? 'BUILT' : 'cached'} in ${Date.now() - ensureStart}ms`);
@@ -483,8 +492,8 @@ server.post('/studio/ensure/:tenant/:course', (req, res, next) => {
  * transform is lib/canvasNode.js - the same code sanitizeCourseJSON uses.
  * Registered before the greedy '/studio/:tenant/:course/*' route.
  * ------------------------------------------------------------------ */
-const NODE_TYPES = ['component', 'article', 'block', 'contentobject'];
 const MAX_NODE_IDS = 100;
+const HEX24 = /^[0-9a-f]{24}$/i;
 
 server.get('/studio/:tenant/:course/nodes', (req, res, next) => {
   const tenantId = req.params.tenant;
@@ -492,33 +501,28 @@ server.get('/studio/:tenant/:course/nodes', (req, res, next) => {
   const user = usermanager.getCurrentUser();
   const masterTenantId = configuration.getConfig('masterTenantID');
 
-  if (!user) return next(new StudioPermissionError());
-  if (tenantId !== user.tenant._id.toString() && tenantId !== masterTenantId) return next(new StudioPermissionError());
+  // Real statuses for an API caller (StudioPermissionError would surface as a 500 here).
+  if (!user) return res.status(401).json({ success: false, message: 'Not authenticated' });
+  if (tenantId !== user.tenant._id.toString() && tenantId !== masterTenantId) {
+    return res.status(403).json({ success: false, message: 'Permission denied' });
+  }
 
   const ids = [...new Set(String(req.query.ids || '').split(',').filter(Boolean))];
-  if (!/^[0-9a-f]{24}$/i.test(courseId) || !ids.length || ids.length > MAX_NODE_IDS || !ids.every(id => /^[0-9a-f]{24}$/i.test(id))) {
+  if (!HEX24.test(courseId) || !ids.length || ids.length > MAX_NODE_IDS || !ids.every(id => HEX24.test(id))) {
     return res.status(400).json({ success: false, message: `ids: 1 to ${MAX_NODE_IDS} comma-separated 24-character hex ids required` });
   }
 
   helpers.hasCoursePermission('*', user._id, tenantId, { _id: courseId }, (error, hasPermission) => {
-    if (error || !hasPermission) return next(new StudioPermissionError());
-    database.getDatabase((dbError, db) => {
-      if (dbError) return next(dbError);
-      const reads = {
-        config: cb => db.retrieve('config', { _courseId: courseId }, { fields: '_defaultLanguage' }, cb)
-      };
-      NODE_TYPES.forEach(type => {
-        reads[type] = cb => db.retrieve(type, { _courseId: courseId, _id: { $in: ids } }, { jsonOnly: true }, cb);
-      });
-      async.parallel(reads, (readError, results) => {
+    if (error || !hasPermission) return res.status(403).json({ success: false, message: 'Permission denied' });
+    origin().outputmanager.getOutputPlugin('adapt', (pluginError, plugin) => {
+      if (pluginError) return next(pluginError);
+      // Same retrieve -> exportResults -> flatten -> canvasNode pipeline as the live JSON (lib/outputmanager.js).
+      plugin.getCourseNodesJSON(tenantId, courseId, ids, (readError, result) => {
         if (readError) return next(readError);
-        const nodes = [];
-        NODE_TYPES.forEach(type => (results[type] || []).forEach(doc => nodes.push(canvasNode.toCanvasNode(type, doc, courseId))));
-        const lang = results.config && results.config[0] && results.config[0]._defaultLanguage;
         res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.type('application/json').send(canvasNode.rewriteAssetPaths(JSON.stringify({ success: true, nodes }), lang));
+        res.type('application/json').send(canvasNode.rewriteAssetPaths(JSON.stringify({ success: true, nodes: result.nodes }), result.lang));
       });
-    }, tenantId);
+    });
   });
 });
 
@@ -650,6 +654,8 @@ server.get('/studio/:tenant/:course/*', (req, res, next) => {
   }
 
   function sendIndex() {
+    // A canvas load starts here: drop this course's cached live JSON so the framework's six data requests read the DB's CURRENT state.
+    liveCache.delete(tenantId + ':' + courseId);
     if (!Array.isArray(req.session.studio)) req.session.studio = [];
     if (req.session.studio.indexOf(studioKey) === -1) req.session.studio.push(studioKey);
     const fs = require('fs');

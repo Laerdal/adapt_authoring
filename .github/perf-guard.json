@@ -2,9 +2,10 @@
   "architect": "@VadirajJoshi-Laerdal",
   "regions": [
     { "id": "studio-fingerprint", "file": "routes/studio/index.js", "summary": "Shell fingerprint: config + course doc + plugin VERSIONS only, never the content tree (ADAPT-3854)." },
-    { "id": "studio-ensure", "file": "routes/studio/index.js", "summary": "/studio/ensure: restore a cached shell for new courses (no grunt), no per-ensure course assembly." },
+    { "id": "studio-ensure", "file": "routes/studio/index.js", "summary": "/studio/ensure: restore a cached shell for new courses (no grunt), never assemble the course - but ALWAYS drop the cached live JSON (freshness)." },
     { "id": "studio-nodes", "file": "routes/studio/index.js", "summary": "/studio/.../nodes: FRESH per-node canvas JSON straight from the DB, never from the live-JSON cache." },
     { "id": "studio-fingerprint-assembler", "file": "lib/outputmanager.js", "summary": "getCourseFingerprintJSON / getPluginVersions: cheap fingerprint inputs incl. plugin versions." },
+    { "id": "studio-nodes-assembler", "file": "lib/outputmanager.js", "summary": "getCourseNodesJSON: per-node JSON through the SAME retrieve/exportResults/flatten pipeline as the live course JSON; never cached." },
     { "id": "canvas-node-transform", "file": "lib/canvasNode.js", "summary": "Single shared DB-doc -> framework-JSON transform used by sanitizeCourseJSON and the nodes route." },
     { "id": "client-get-coalescing", "file": "new-ui-source/src/api/client.ts", "summary": "In-flight GET coalescing (NOT a cache): deep copies, allowlist, cleared around every write." },
     { "id": "client-write-invalidation", "file": "new-ui-source/src/api/client.ts", "summary": "Every write clears the GET join table at start and end (read-your-writes)." },
