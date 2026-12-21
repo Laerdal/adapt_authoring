@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { resolvePwaDownloadUrl, type PwaImpact } from "../../api/pwaExport";
 import { buildReadinessIssues, type PwaExportState, type PwaReadinessIssue, type PwaStartInput, type PwaStepState } from "../../hooks/usePwaExport";
-import { FOCUSABLE_SELECTOR, nextFocusIndex, tabLeavesDialog } from "../../helpers/focusTrap";
+import { FOCUSABLE_SELECTOR, isFocusableInDialog, nextFocusIndex, tabLeavesDialog } from "../../helpers/focusTrap";
 import {
   PWA_APP_NAME_MAX,
   copyTextToClipboard,
@@ -274,9 +274,7 @@ export default function ExportPwaDialog({
     if (event.key !== "Tab") return;
     const root = dialogRef.current;
     if (!root) return;
-    const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-      (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true",
-    );
+    const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isFocusableInDialog);
     const current = items.indexOf(document.activeElement as HTMLElement);
     if (!tabLeavesDialog(current, items.length, event.shiftKey)) return; // the browser moves focus within the dialog
     event.preventDefault();

@@ -82,6 +82,43 @@ export function buildReadinessIssues(report: PwaReport | undefined): PwaReadines
   return [...errors, ...warnings, ...offline];
 }
 
+/** Message shown when the export itself found warnings that the readiness check did not show. */
+export const PWA_EXPORT_WARNINGS_MESSAGE = "The export found additional warnings. Review and continue with warnings to export.";
+
+/**
+ * Report carried by a PWA_WARNINGS_NOT_ACKNOWLEDGED rejection (details.report, same shape as the analyze response).
+ * Returns undefined when absent or malformed; missing lists are normalised to empty ones.
+ */
+export function parseReviewReport(details: unknown): PwaReport | undefined {
+  const report = (details as { report?: unknown } | null | undefined)?.report;
+  if (!report || typeof report !== "object") return undefined;
+  const r = report as Partial<PwaReport>;
+  const validation = (r.validation ?? {}) as Partial<PwaReport["validation"]>;
+  return {
+    ...(r as PwaReport),
+    notAvailableOffline: Array.isArray(r.notAvailableOffline) ? r.notAvailableOffline : [],
+    validation: {
+      errors: Array.isArray(validation.errors) ? validation.errors : [],
+      warnings: Array.isArray(validation.warnings) ? validation.warnings : [],
+    },
+  };
+}
+
+/** Analysis to show after an unacknowledged-warnings rejection: the returned report, or the old one plus a generic warning row. */
+function analysisAfterWarningGate(previous: PwaReport, details: unknown): PwaReport {
+  const returned = parseReviewReport(details);
+  if (returned && (returned.validation.warnings.length > 0 || returned.notAvailableOffline.length > 0)) return returned;
+  const d = (details ?? {}) as { warnings?: unknown; notAvailableOffline?: unknown };
+  const counts = typeof d.warnings === "number" && typeof d.notAvailableOffline === "number" ? ` (${d.warnings} warning(s), ${d.notAvailableOffline} item(s) not available offline)` : "";
+  const base = returned ?? previous;
+  return { ...base, validation: { ...base.validation, warnings: [...base.validation.warnings, `The export found additional warnings${counts}.`] } };
+}
+
+/** Whether (re)running the readiness check must also (re)request the CDN status: always on open, on recheck unless already resolved as available. */
+export function shouldFetchCdnStatus(kind: "open" | "recheck", cdn: PwaCdnAvailability): boolean {
+  return kind === "open" || cdn.state !== "available";
+}
+
 /** Maps the cdn-status response to the reducer's availability value. */
 export function toCdnAvailability(status: PwaCdnStatus): PwaCdnAvailability {
   return status.available ? { state: "available", environment: status.environment } : { state: "unavailable", reason: status.reason };
@@ -97,7 +134,7 @@ export type PwaExportAction =
   | { type: "start" }
   | { type: "progress"; event: PwaProgressEvent }
   | { type: "result"; result: PwaExportResult }
-  | { type: "fail"; message: string; code?: string }
+  | { type: "fail"; message: string; code?: string; details?: unknown }
   | { type: "start-publish" }
   | { type: "publish-progress"; event: PwaCdnProgressEvent }
   | { type: "publish-result"; result: PwaCdnResult }
@@ -183,6 +220,18 @@ export function pwaExportReducer(state: PwaExportState, action: PwaExportAction)
       };
     }
     case "fail":
+      if (action.code === "PWA_WARNINGS_NOT_ACKNOWLEDGED" && state.analysis) {
+        return {
+          ...state,
+          phase: "review",
+          stage: undefined,
+          steps: freshSteps(),
+          analysis: analysisAfterWarningGate(state.analysis, action.details),
+          acknowledged: false,
+          reviewError: { code: action.code, message: PWA_EXPORT_WARNINGS_MESSAGE },
+          errorMessage: undefined,
+        };
+      }
       if (action.code && PWA_REVIEW_ERROR_CODES.includes(action.code) && state.analysis) {
         return { ...state, phase: "review", stage: undefined, steps: freshSteps(), reviewError: { code: action.code, message: action.message }, errorMessage: undefined };
       }
@@ -227,6 +276,8 @@ export function usePwaExport(courseId: string | undefined) {
   const cancelRef = useRef<(() => void) | null>(null);
   // Bumped on every (re)check and on close so a superseded analysis cannot overwrite newer state.
   const analysisTokenRef = useRef(0);
+  // Independent token for the CDN status request, so a recheck cannot discard a pending status response.
+  const cdnTokenRef = useRef(0);
   // Bumped on every start / publish retry / close so a superseded stream cannot overwrite newer state.
   const runTokenRef = useRef(0);
   const stateRef = useRef(state);
@@ -235,6 +286,7 @@ export function usePwaExport(courseId: string | undefined) {
   useEffect(
     () => () => {
       analysisTokenRef.current += 1;
+      cdnTokenRef.current += 1;
       runTokenRef.current += 1;
       cancelRef.current?.();
     },
@@ -244,16 +296,24 @@ export function usePwaExport(courseId: string | undefined) {
   const runAnalysis = useCallback(
     (kind: "open" | "recheck") => {
       const token = ++analysisTokenRef.current;
+      const refetchCdn = shouldFetchCdnStatus(kind, stateRef.current.cdn);
       dispatch({ type: kind });
       if (!courseId || courseId === "new-course") {
         dispatch({ type: "analysis-fail", message: "No course context available." });
         dispatch({ type: "cdn-status", cdn: { state: "unavailable", reason: "no course context" } });
         return;
       }
-      if (kind === "open") {
-        getPwaCdnStatus(courseId).then((status) => {
-          if (token === analysisTokenRef.current) dispatch({ type: "cdn-status", cdn: toCdnAvailability(status) });
-        });
+      if (refetchCdn) {
+        const cdnToken = ++cdnTokenRef.current;
+        getPwaCdnStatus(courseId).then(
+          (status) => {
+            if (cdnToken === cdnTokenRef.current) dispatch({ type: "cdn-status", cdn: toCdnAvailability(status) });
+          },
+          () => {
+            // never leave Create disabled on "checking": fall back to a download-only package
+            if (cdnToken === cdnTokenRef.current) dispatch({ type: "cdn-status", cdn: { state: "unavailable", reason: "The learner link status could not be checked." } });
+          },
+        );
       }
       analyzePwa(courseId).then(
         (report) => {
@@ -277,6 +337,7 @@ export function usePwaExport(courseId: string | undefined) {
 
   const close = useCallback(() => {
     analysisTokenRef.current += 1;
+    cdnTokenRef.current += 1;
     runTokenRef.current += 1;
     cancelRef.current?.();
     cancelRef.current = null;
@@ -322,8 +383,8 @@ export function usePwaExport(courseId: string | undefined) {
             dispatch({ type: "result", result });
             if (publishAfter && result.status !== "failed") publish(result.jobId, token);
           },
-          onError: (message, code) => {
-            if (token === runTokenRef.current) dispatch({ type: "fail", message, code });
+          onError: (message, code, details) => {
+            if (token === runTokenRef.current) dispatch({ type: "fail", message, code, details });
           },
         },
         undefined,

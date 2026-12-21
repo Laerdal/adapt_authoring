@@ -213,7 +213,7 @@ export interface PwaExportHandlers {
   onProgress: (event: PwaProgressEvent) => void;
   onResult: (result: PwaExportResult) => void;
   /** `code` is the machine-readable error code the server sent, if any (e.g. PWA_ICON_INVALID). */
-  onError: (message: string, code?: string) => void;
+  onError: (message: string, code?: string, details?: unknown) => void;
 }
 
 interface EventSourceLike {
@@ -252,7 +252,8 @@ export function startPwaExport(
     if (parsed.type === "progress") return handlers.onProgress(parsed.data);
     finish();
     if (parsed.type === "result") handlers.onResult(parsed.data);
-    else handlers.onError(parsed.message, parsed.code);
+    else if (parsed.details === undefined) handlers.onError(parsed.message, parsed.code);
+    else handlers.onError(parsed.message, parsed.code, parsed.details);
   };
   startJob(courseId, options).then(
     ({ jobId }) => {
