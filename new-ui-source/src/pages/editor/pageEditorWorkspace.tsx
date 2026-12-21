@@ -12809,7 +12809,8 @@ export default function CourseEditor({
         }}
         onSelectPreflight={() => openSetupPanel("publish")}
         onSelectPublish={openPublishDialog}
-        onSelectExportPwa={pwaExport.open}
+        // The server exports the saved (database) content, so unsaved draft edits must be saved or discarded first.
+        onSelectExportPwa={() => runWithEditorExitGuard(pwaExport.open)}
         isSaving={isSavingSelection}
         isSaveDisabled={!hasUnsavedChanges}
       />
@@ -14313,7 +14314,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
             if (!ok) return;
             runPendingGuardedAction();
           }}
-          message="You have unsaved changes. Save before leaving this page?"
+          message="You have unsaved changes. Save before continuing?"
         />
 
         {/* Success / info / error toast — same treatment as the Course Settings pages. */}
