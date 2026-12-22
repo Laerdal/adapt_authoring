@@ -258,7 +258,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
                 type="button"
                 onClick={() => startRename(p.id, p.title)}
                 title="Click to rename"
-                className={`min-w-0 truncate text-left text-sm hover:text-[var(--life-primary-500)] ${isModule ? 'font-bold uppercase tracking-wide text-[var(--life-neutral-700)]' : p.level === 'topic' ? 'font-semibold text-[var(--life-neutral-850)]' : 'text-[var(--life-neutral-700)]'}`}
+                className={`min-w-0 truncate text-left text-sm hover:text-[var(--life-primary-500)] ${isModule ? 'font-bold text-[var(--life-neutral-700)]' : p.level === 'topic' ? 'font-semibold text-[var(--life-neutral-850)]' : 'text-[var(--life-neutral-700)]'}`}
               >
                 {p.title}
               </button>

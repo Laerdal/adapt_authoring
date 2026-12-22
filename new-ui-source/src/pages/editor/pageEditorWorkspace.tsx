@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Replace } from "lucide-react";
+import { Pencil, Replace } from "lucide-react";
 import colorLabelIconSvgRaw from "../../../public/assets/icons/color-label-icon.svg?raw";
 import templateIconSvgRaw from "../../../public/assets/icons/template-icon.svg?raw";
 import AddComponentDrawer from "../../components/course/AddComponentDrawer";
@@ -276,6 +276,7 @@ type TopicExternalAssetTarget = {
   target: TopicAssetTarget;
   initialValue: string;
   title: string;
+  assetType?: AssetKind;
 };
 
 const BG_REPEAT_OPTIONS = ["", "repeat", "repeat-x", "repeat-y", "no-repeat"] as const;
@@ -704,7 +705,7 @@ type BehaviourAssetContext = {
   componentId?: string;
   resolveAssetPreviewUrl: (value: string) => string | null;
   onPickAsset: (path: string, assetType?: AssetKind, extensionKey?: string) => void;
-  onPickExternal: (path: string, currentValue: string, extensionKey?: string) => void;
+  onPickExternal: (path: string, currentValue: string, extensionKey?: string, assetType?: AssetKind) => void;
   onClear: (path: string, extensionKey?: string) => void;
 };
 
@@ -850,7 +851,7 @@ function BehaviourField({
             required={isRequired}
             value={asString(objectValue.src)}
             onPickAsset={() => assetContext.onPickAsset(`${path}.src`, getBehaviourAssetType(fieldName, fieldSchema))}
-            onPickExternal={() => assetContext.onPickExternal(`${path}.src`, asString(objectValue.src))}
+            onPickExternal={() => assetContext.onPickExternal(`${path}.src`, asString(objectValue.src), undefined, getBehaviourAssetType(fieldName, fieldSchema))}
             onClear={() => assetContext.onClear(`${path}.src`)}
           />
         )}
@@ -1025,7 +1026,7 @@ function BehaviourField({
         required={isRequired}
         value={stringValue}
         onPickAsset={() => assetContext.onPickAsset(path, getBehaviourAssetType(fieldName, fieldSchema))}
-        onPickExternal={() => assetContext.onPickExternal(path, stringValue)}
+        onPickExternal={() => assetContext.onPickExternal(path, stringValue, undefined, getBehaviourAssetType(fieldName, fieldSchema))}
         onClear={() => assetContext.onClear(path)}
       />
     );
@@ -1069,6 +1070,7 @@ function BehaviourField({
         value={value !== undefined && value !== null ? String(value) : ""}
         onChange={(v) => onChange(path, v)}
         options={selectOptions}
+        optionLabels={Object.fromEntries(behaviourFieldOptionPairs(fieldSchema).map((option) => [option.value, option.label]))}
       />
     );
   }
@@ -1463,7 +1465,7 @@ function ExtensionListItem({
                 assetContext={assetContext && {
                   ...assetContext,
                   onPickAsset: (path, assetType) => assetContext.onPickAsset(path, assetType, itemKey),
-                  onPickExternal: (path, currentValue) => assetContext.onPickExternal(path, currentValue, itemKey),
+                  onPickExternal: (path, currentValue, _extensionKey, assetType) => assetContext.onPickExternal(path, currentValue, itemKey, assetType),
                   onClear: (path) => assetContext.onClear(path, itemKey),
                 }}
                 conditionalContext={extensionContext}
@@ -2664,20 +2666,31 @@ function TopicColorField({
 }
 
 
+const EXTERNAL_ASSET_HINTS: Record<string, { placeholder: string; helper: string }> = {
+  image: { placeholder: "https://example.com/image.png", helper: "Paste an absolute URL to use an externally hosted image." },
+  video: { placeholder: "https://example.com/video.mp4", helper: "Paste an absolute URL to use an externally hosted video." },
+  audio: { placeholder: "https://example.com/audio.mp3", helper: "Paste an absolute URL to use an externally hosted audio file." },
+  h5p: { placeholder: "https://example.com/content.h5p", helper: "Paste an absolute URL to use an externally hosted H5P file." },
+  other: { placeholder: "https://example.com/captions.vtt", helper: "Paste an absolute URL to use an externally hosted text file (for example .vtt or .srt)." },
+};
+
 function ExternalAssetModal({
   open,
   title,
   initialValue,
+  assetType,
   onCancel,
   onSave,
 }: {
   open: boolean;
   title: string;
   initialValue: string;
+  assetType?: AssetKind;
   onCancel: () => void;
   onSave: (value: string) => void;
 }) {
   const [value, setValue] = useState(initialValue);
+  const externalAssetHint = EXTERNAL_ASSET_HINTS[assetType ?? "image"] ?? EXTERNAL_ASSET_HINTS.image;
 
   useEffect(() => {
     if (open) {
@@ -2710,10 +2723,10 @@ function ExternalAssetModal({
             type="url"
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            placeholder="https://example.com/image.png"
+            placeholder={externalAssetHint.placeholder}
             className="life-field"
           />
-          <p className="text-[13px] text-[var(--life-neutral-300)]">Paste an absolute URL to use an externally hosted image.</p>
+          <p className="text-[13px] text-[var(--life-neutral-300)]">{externalAssetHint.helper}</p>
         </div>
         <div className="px-5 py-4 border-t border-[var(--life-neutral-200)] flex items-center justify-end gap-2.5">
           <button type="button" onClick={onCancel} className="life-btn life-btn--secondary">Cancel</button>
@@ -3576,6 +3589,23 @@ export default function CourseEditor({
   const [showUnsavedChangesModal, setShowUnsavedChangesModal] = useState(false);
   const [editorToast, setEditorToast] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
   const [deletionError, setDeletionError] = useState<EditorDeletionError | null>(null);
+  // Edit switch on the canvas toolbar. Off (default, every time the editor
+  // opens) the canvas is the plain course preview — no hover outlines, no
+  // selection, no inline editing. The ref mirrors the state for callbacks
+  // that must not be re-created when the mode flips.
+  const [editMode, setEditMode] = useState(false);
+  const editModeRef = useRef(false);
+  // The canvas is currently showing a menu (not a content page): with Edit
+  // off the Edit/Collapse toolbar is hidden there so it is a plain preview.
+  const [canvasIsMenu, setCanvasIsMenu] = useState(false);
+  // True once the author has picked an item (left panel, preview click, or
+  // a selection made in Edit mode). That item stays "current" across the
+  // Edit switch: it is highlighted in the left panel, scrolled to after the
+  // canvas reloads, and re-selected when Edit is switched on.
+  const hasCurrentItemRef = useRef(false);
+  // Scroll offset to put back after the canvas reloads on an Edit flip when
+  // there is no current item to scroll to.
+  const scrollRestoreYRef = useRef<number | null>(null);
   const [isPointerOverCanvas, setIsPointerOverCanvas] = useState(false);
   const isPointerOverCanvasRef = useRef(false);
   const pointerLeaveTimerRef = useRef<number | null>(null);
@@ -3967,7 +3997,12 @@ export default function CourseEditor({
     articleId?: string | null;
     blockId?: string | null;
     componentId?: string | null;
-  }, refreshedStructure?: Awaited<ReturnType<typeof getCourseStructure>>) => {
+  }, refreshedStructure?: Awaited<ReturnType<typeof getCourseStructure>>, options?: { isEntry?: boolean }) => {
+    // Nothing is selected when the editor opens or while Edit is off — the
+    // requested page (or the first one) is shown and, if a `selection` was
+    // passed (e.g. a newly added item), the canvas still scrolls to it.
+    // In Edit mode a requested selection is applied as before.
+    const startWithoutSelection = !editModeRef.current || !selection;
     const requestId = ++structureLoadRequestIdRef.current;
     const isCurrentRequest = () => isMountedRef.current && requestId === structureLoadRequestIdRef.current;
 
@@ -4044,7 +4079,12 @@ export default function CourseEditor({
       setSelectedBlockId(block?.id ?? null);
       setSelectedComponentId(component?.id ?? null);
 
-      const nextHasSelection = !!(component || block || article || page);
+      // `selectedPageId` still tracks which page the canvas shows; only the
+      // canvas selection flag and the properties panel start empty.
+      const nextHasSelection = startWithoutSelection ? false : !!(component || block || article || page);
+      // Edit off: a requested item (e.g. one just added) becomes the
+      // current item — highlighted and scrolled to, but not selected.
+      hasCurrentItemRef.current = startWithoutSelection && !options?.isEntry && !!selection;
       setHasCanvasSelection(nextHasSelection);
       setRightPanelOpen(nextHasSelection);
       setRightPanelType(
@@ -4177,7 +4217,9 @@ export default function CourseEditor({
 
   useEffect(() => {
     void loadStructureFromDatabase(
-      initialPageId ? { pageId: initialPageId } : undefined
+      initialPageId ? { pageId: initialPageId } : undefined,
+      undefined,
+      { isEntry: true }
     );
   }, [initialPageId, loadStructureFromDatabase]);
 
@@ -4450,13 +4492,14 @@ export default function CourseEditor({
         if (!extensionKey) return;
         setTopicAssetPickerTarget({ scope: "extensionProperty", level, ...ids, extensionKey, path, assetType });
       },
-      onPickExternal: (path, currentValue, extensionKey) => {
+      onPickExternal: (path, currentValue, extensionKey, assetType) => {
         if (!extensionKey) return;
         setTopicExternalAssetTarget({
           pageId,
           target: { scope: "extensionProperty", level, ...ids, extensionKey, path },
           initialValue: currentValue,
           title: "Select External Asset",
+          assetType,
         });
       },
       onClear: (path, extensionKey) => {
@@ -4597,11 +4640,13 @@ export default function CourseEditor({
     // with none of that extra space, per explicit user request.
     doc.documentElement.classList.toggle(
       "adapt-authoring-editing-active",
-      hasCanvasSelection || isPointerOverCanvas
+      editModeRef.current && (hasCanvasSelection || isPointerOverCanvas)
     );
+    // Edit mode on/off — the plain preview (off) keeps all course chrome live.
+    doc.documentElement.classList.toggle("adapt-authoring-edit-mode", editModeRef.current);
     // Selection only (not hover) — drives the disabled look on the theme's
     // own nav/footer, which cannot be edited from here.
-    doc.documentElement.classList.toggle("adapt-authoring-selection-active", hasCanvasSelection);
+    doc.documentElement.classList.toggle("adapt-authoring-selection-active", editModeRef.current && hasCanvasSelection);
 
     const style = doc.createElement("style");
     style.id = "adapt-authoring-preview-bridge-style";
@@ -4673,11 +4718,21 @@ export default function CourseEditor({
          white, z-index 80), which painted over its outline's top edge —
          the reported "chopped top border". 8px top margin clears it,
          matching the inset Article already uses. */
+      /* Topic/Section headers are centred by the core CSS (margin: 0 auto;
+         max-width: the content width). Fixed 8px side margins here used to
+         throw that centring away, so on a wide canvas the header jumped to
+         the left edge the moment editing styles switched on (hover or
+         selection) — most visible when every section is collapsed and the
+         measured inset below has no Content Group to measure. Keep the
+         auto margins and take the 16px of room off the width instead:
+         the max-width still caps it, so a wide canvas renders exactly like
+         the preview and a narrow one keeps 8px on each side. */
       .adapt-authoring-editing-active .page__header-inner {
         margin-top: 8px !important;
         margin-bottom: 8px !important;
-        margin-left: 8px !important;
-        margin-right: 8px !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        width: calc(100% - 16px) !important;
         padding: 0.5rem !important;
       }
 
@@ -4699,8 +4754,9 @@ export default function CourseEditor({
       .adapt-authoring-editing-active .article__header-inner {
         margin-top: 8px !important;
         margin-bottom: 8px !important;
-        margin-left: 8px !important;
-        margin-right: 8px !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        width: calc(100% - 16px) !important;
         padding: 0.5rem !important;
       }
 
@@ -4724,6 +4780,21 @@ export default function CourseEditor({
          margin math on either side that could overflow past 100% width. */
       .adapt-authoring-editing-active .component__container {
         gap: 16px !important;
+      }
+
+      /* The core component container is a wrapping flex row and its
+         half-width components are exactly 50% wide each, so the 16px gap
+         above made them overflow the row and the right one dropped onto a
+         line of its own (worst while a Swap positions row also forces
+         wrapping). Take half the gap off each half-width component so the
+         two always fit side by side. 45em is Adapt's default medium
+         breakpoint (720px) — the width at which the core CSS starts
+         applying the 50% widths. */
+      @media (min-width: 45em) {
+        .adapt-authoring-editing-active .component__container > .component.is-left,
+        .adapt-authoring-editing-active .component__container > .component.is-right {
+          width: calc(50% - 8px) !important;
+        }
       }
 
       /* Flipcard items are float:left with absolutely positioned faces
@@ -5033,22 +5104,25 @@ export default function CourseEditor({
          edited, but must never actually navigate the iframe away from the
          page being edited — it's kept in sync with unsaved draft settings
          instead (see syncNavigationFooterPreview). */
-      .navigation-footer,
-      .navigation-footer *,
-      .nav,
-      .nav *,
-      .navigation,
-      .navigation * {
+      /* Edit mode only — with Edit off the canvas is a normal, fully
+         interactive preview (nav bar, footer buttons, menu). */
+      .adapt-authoring-edit-mode .navigation-footer,
+      .adapt-authoring-edit-mode .navigation-footer *,
+      .adapt-authoring-edit-mode .nav,
+      .adapt-authoring-edit-mode .nav *,
+      .adapt-authoring-edit-mode .navigation,
+      .adapt-authoring-edit-mode .navigation * {
         pointer-events: none !important;
         cursor: default !important;
       }
 
-      /* While a level is selected these are visibly out of play — clicking
-         them clears the selection and explains why (see the chrome-click
-         notice in the canvas click handler). */
-      .adapt-authoring-selection-active .navigation-footer,
-      .adapt-authoring-selection-active .nav,
-      .adapt-authoring-selection-active .navigation {
+      /* Throughout Edit mode (selection or not) these are visibly out of
+         play, matching the fact that they cannot be clicked — clicking
+         them explains why (see the chrome-click notice in the canvas click
+         handler). */
+      .adapt-authoring-edit-mode .navigation-footer,
+      .adapt-authoring-edit-mode .nav,
+      .adapt-authoring-edit-mode .navigation {
         opacity: 0.45 !important;
         filter: grayscale(1) !important;
         transition: opacity 0.15s, filter 0.15s;
@@ -5166,6 +5240,19 @@ export default function CourseEditor({
         z-index: 6;
       }
 
+      /* The group above is absolutely positioned, so whatever hosts it must
+         be its containing block. That used to hold only while hovering or
+         selecting (the editing rules set position: relative) or while the
+         section was collapsed — an expanded section with no hover (or any
+         section in the plain preview, Edit off) lost it and the toggle
+         floated to the top of the page. Always give the host the anchor. */
+      .page__header-inner:has(> .adapt-authoring-level-actions),
+      .article__header-inner:has(> .adapt-authoring-level-actions),
+      .block__header-inner:has(> .adapt-authoring-level-actions),
+      .component__inner:has(> .adapt-authoring-level-actions) {
+        position: relative;
+      }
+
       /* Content Group header has its own larger 10px padding (see the
          permanent .block__header-inner padding rule above) — match it so
          the icons still land level with the label text, not the border. */
@@ -5222,6 +5309,13 @@ export default function CourseEditor({
          instruction, consistent at every level. */
       .adapt-authoring-level-actions[data-preview-actions-selected="false"] .adapt-authoring-level-action-btn {
         pointer-events: none;
+      }
+
+      /* Hovering (not selected) must not show the action icons at all — they
+         only appear once the level is selected. The one exception is the
+         Section expand/collapse toggle, which stays available on hover. */
+      .adapt-authoring-level-actions[data-preview-actions-selected="false"] > :not([data-preview-section-collapse-btn]) {
+        display: none !important;
       }
 
       /* A color label is set: fill the tag icon solid instead of just
@@ -6045,6 +6139,9 @@ export default function CourseEditor({
         const el = node as HTMLElement;
         el.style.setProperty("margin-left", `${leftInset}px`, "important");
         el.style.setProperty("margin-right", `${rightInset}px`, "important");
+        // The measured margins position the header exactly; the stylesheet's
+        // calc() width (used when nothing could be measured) must not apply.
+        el.style.setProperty("width", "auto", "important");
       });
 
       // At some iframe widths (notably once a side panel is collapsed) the
@@ -6134,6 +6231,9 @@ export default function CourseEditor({
     // never be mistaken for the framework's.
     componentMutationObserverRef.current?.disconnect();
     componentMutationObserverRef.current = null;
+
+    // Edit off: the canvas is the plain preview, nothing is made editable.
+    if (!editModeRef.current) return;
 
     if (hasCanvasSelection) {
       const expectedRootSelector = selectedComponentId
@@ -7287,7 +7387,9 @@ export default function CourseEditor({
   ]);
 
   const syncPreviewTopicSettings = useCallback(() => {
-    if (!selectedPageId) return;
+    // Edit off: the course renders its own saved settings; nothing is
+    // overlaid (the user may also be on a page other than the selected one).
+    if (!selectedPageId || !editModeRef.current) return;
 
     const iframe = previewFrameRef.current;
     const doc = iframe?.contentDocument;
@@ -8051,6 +8153,10 @@ export default function CourseEditor({
     const doc = iframe?.contentDocument;
     if (!doc) return;
 
+    // Edit off: the real course renders its own saved footer, and the user
+    // may be on any page — never rewrite it from the editor's selected page.
+    if (!editModeRef.current) return;
+
     const footerEl = doc.querySelector(".navigation-footer") as HTMLElement | null;
     if (!footerEl) return;
 
@@ -8101,7 +8207,7 @@ export default function CourseEditor({
   const syncSwapPositionsControls = useCallback(() => {
     const iframe = previewFrameRef.current;
     const doc = iframe?.contentDocument;
-    if (!doc || !selectedPageId) return;
+    if (!doc || !selectedPageId || !editModeRef.current) return;
 
     const page = contentPages.find((candidate) => candidate.id === selectedPageId);
     if (!page) return;
@@ -8254,7 +8360,7 @@ export default function CourseEditor({
     if (!doc) return;
 
     doc.querySelectorAll("[data-preview-paste-zone]").forEach((node) => node.remove());
-    if (!clipboardEntry) return;
+    if (!clipboardEntry || !editModeRef.current) return;
 
     const isSection = clipboardEntry.structureLevel === "section";
     const label = isSection ? "Section" : "Content Group";
@@ -8324,8 +8430,12 @@ export default function CourseEditor({
     if (pendingTarget.level === "topic") {
       const pageNode = doc.querySelector(`.page[data-adapt-id="${pendingTarget.id}"]`);
       if (!pageNode) return;
-      const target = pageNode.querySelector(".page__header-inner.adapt-authoring-preview-active");
-      if (!target) return;
+      // The "active" class only exists while selected in Edit mode; in
+      // preview the plain header (or the page itself) is the target.
+      const target = pageNode.querySelector(".page__header-inner.adapt-authoring-preview-active")
+        ?? pageNode.querySelector(".page__header-inner")
+        ?? pageNode;
+      if (target.getClientRects().length === 0) return;
       target.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
       if (clearTarget) pendingLeftPanelScrollTargetRef.current = null;
       return;
@@ -8335,8 +8445,10 @@ export default function CourseEditor({
       const articleNode = doc.querySelector(`.article[data-adapt-id="${pendingTarget.id}"]`);
       if (!articleNode) return;
 
-      const target = articleNode.querySelector(".article__header-inner.adapt-authoring-preview-active");
-      if (!target) return;
+      const target = articleNode.querySelector(".article__header-inner.adapt-authoring-preview-active")
+        ?? articleNode.querySelector(".article__header-inner")
+        ?? articleNode;
+      if (target.getClientRects().length === 0) return;
 
       target.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
       if (clearTarget) pendingLeftPanelScrollTargetRef.current = null;
@@ -8347,8 +8459,9 @@ export default function CourseEditor({
       const blockNode = doc.querySelector(`.block[data-adapt-id="${pendingTarget.id}"]`);
       if (!blockNode) return;
 
-      const target = blockNode.querySelector(".block__header-inner.adapt-authoring-preview-active");
-      if (!target) return;
+      const target = blockNode.querySelector(".block__header-inner.adapt-authoring-preview-active")
+        ?? blockNode.querySelector(".block__header-inner")
+        ?? blockNode;
       // hidden by a collapsed section — keep the pending target
       // so it scrolls once the section is expanded.
       if (target.closest(".adapt-authoring-section-collapsed") || target.getClientRects().length === 0) return;
@@ -8381,13 +8494,70 @@ export default function CourseEditor({
     syncPreviewScrollFromLeftPanelRef.current = syncPreviewScrollFromLeftPanel;
   }, [syncPreviewScrollFromLeftPanel]);
 
+  const crossPageScrollTokenRef = useRef(0);
+  const crossPageScrollObserverRef = useRef<MutationObserver | null>(null);
+
+  // Scroll to `target` once the canvas page is actually ready, instead of
+  // guessing a delay. After a navigation or a reload the course first
+  // renders the page and then, in one step, hides its loading screen (adds
+  // `is-loading-hidden` to <html>) and resets the scroll to the top — a
+  // scroll attempted earlier is undone, and one that waits for the next DOM
+  // change never fires on its own. So: if the page is not ready yet, watch
+  // <html> and scroll right after that step. Returns true if it is waiting.
+  const scrollWhenPageReady = useCallback((target: PendingPreviewScrollTarget): boolean => {
+    const attemptToken = ++crossPageScrollTokenRef.current;
+    crossPageScrollObserverRef.current?.disconnect();
+    crossPageScrollObserverRef.current = null;
+
+    const doc = previewFrameRef.current?.contentDocument;
+    const nodeSelector = target.id
+      ? target.level === "topic" ? `.page[data-adapt-id="${target.id}"]`
+        : target.level === "section" ? `.article[data-adapt-id="${target.id}"]`
+        : target.level === "group" ? `.block[data-adapt-id="${target.id}"]`
+        : target.level === "component" ? `.component[data-adapt-id="${target.id}"]`
+        : null
+      : null;
+    if (!doc || !nodeSelector) return false;
+
+    const html = doc.documentElement;
+    const isReady = () => html.classList.contains("is-loading-hidden") && !!doc.querySelector(nodeSelector);
+    if (isReady()) return false;
+
+    const stop = () => {
+      observer.disconnect();
+      if (crossPageScrollObserverRef.current === observer) crossPageScrollObserverRef.current = null;
+      window.clearTimeout(giveUpTimer);
+    };
+    const observer = new MutationObserver(() => {
+      if (crossPageScrollTokenRef.current !== attemptToken || previewFrameRef.current?.contentDocument !== doc) {
+        stop();
+        return;
+      }
+      if (!isReady()) return;
+      stop();
+      window.requestAnimationFrame(() => {
+        if (crossPageScrollTokenRef.current !== attemptToken) return;
+        pendingLeftPanelScrollTargetRef.current = target;
+        // Clears the target once the scroll worked, so a later DOM change cannot pull the reader back to it.
+        syncPreviewScrollFromLeftPanelRef.current?.();
+      });
+    });
+    // Safety net only (e.g. the target no longer exists) — not a delay.
+    const giveUpTimer = window.setTimeout(stop, 30000);
+    crossPageScrollObserverRef.current = observer;
+    observer.observe(html, { attributes: true, attributeFilter: ["class"] });
+    return true;
+  }, []);
+
   const queuePreviewScrollFromLeftPanel = useCallback((target: PendingPreviewScrollTarget) => {
     pendingLeftPanelScrollTargetRef.current = target;
     syncPreviewScrollFromLeftPanel(false);
     window.requestAnimationFrame(() => {
       syncPreviewScrollFromLeftPanelRef.current?.(false);
     });
-  }, [syncPreviewScrollFromLeftPanel]);
+    // Target on another page (or the canvas is still loading): wait for it.
+    scrollWhenPageReady(target);
+  }, [scrollWhenPageReady, syncPreviewScrollFromLeftPanel]);
 
   const clearCanvasSelection = useCallback(() => {
     if (!menuPageCreated) return;
@@ -8819,6 +8989,24 @@ export default function CourseEditor({
         return;
       }
 
+      // Edit off: everything else in the canvas behaves like the preview
+      // (no preventDefault). Clicking an element only records it as the
+      // current item so the left panel highlights it and switching Edit on
+      // selects it.
+      if (!editModeRef.current) {
+        const owner = resolvePreviewIds(target);
+        if (owner.pageId) {
+          setMenuSelected(false);
+          setSelectedPageId(owner.pageId);
+          setSelectedSubPageId(null);
+          setSelectedArticleId(owner.articleId);
+          setSelectedBlockId(owner.blockId);
+          setSelectedComponentId(owner.componentId);
+          hasCurrentItemRef.current = true;
+        }
+        return;
+      }
+
       const mediaTarget = target.closest("video, audio, .mejs__container, .mejs-container, .plyr, .video-js, iframe");
       if (mediaTarget) {
         const owner = resolvePreviewIds(target);
@@ -9234,6 +9422,34 @@ export default function CourseEditor({
         }
         clearCanvasSelection();
         return;
+      }
+
+      // Edit mode: the course's own nav bar / footer are disabled
+      // (pointer-events: none), so a click on them really lands on whatever
+      // sits underneath — e.g. the page header — and would select it and open
+      // the properties panel. Hit-test their boxes first: explain why nothing
+      // happens and leave the selection and panels exactly as they are.
+      {
+        const pointer = event as MouseEvent;
+        const overCourseChrome = [".nav", ".navigation", ".navigation-footer"].some((selector) =>
+          Array.from(doc.querySelectorAll(selector)).some((el) => {
+            const rect = el.getBoundingClientRect();
+            if (!rect.width || !rect.height) return false;
+            return (
+              pointer.clientX >= rect.left && pointer.clientX <= rect.right &&
+              pointer.clientY >= rect.top && pointer.clientY <= rect.bottom
+            );
+          })
+        );
+        if (overCourseChrome) {
+          event.preventDefault();
+          event.stopPropagation();
+          setEditorToast({
+            type: "info",
+            message: "This element is not accessible in the editor. Preview the course to use it.",
+          });
+          return;
+        }
       }
 
       const componentId = target.closest(".component")?.getAttribute("data-adapt-id");
@@ -9824,13 +10040,18 @@ export default function CourseEditor({
     });
     canvasBodyEditorsRef.current.clear();
 
-    doc.addEventListener("mouseover", onMouseOver);
-    doc.addEventListener("mouseout", onMouseOut);
+    // Edit off: only the click handler is attached (for the section
+    // collapse buttons); hover, focus, paste and input editing stay off so
+    // the canvas behaves exactly like the course preview.
     doc.addEventListener("click", onClick, true);
-    doc.addEventListener("focusin", onFocusIn, true);
-    doc.addEventListener("paste", onPaste, true);
-    doc.addEventListener("input", onInput, true);
-    doc.addEventListener("focusout", onFocusOut, true);
+    if (editModeRef.current) {
+      doc.addEventListener("mouseover", onMouseOver);
+      doc.addEventListener("mouseout", onMouseOut);
+      doc.addEventListener("focusin", onFocusIn, true);
+      doc.addEventListener("paste", onPaste, true);
+      doc.addEventListener("input", onInput, true);
+      doc.addEventListener("focusout", onFocusOut, true);
+    }
     // groups holding keyboard focus are protected from removal;
     // clean them up once focus has actually left (after the new focus lands).
     let focusCleanupRafId: number | null = null;
@@ -9845,6 +10066,48 @@ export default function CourseEditor({
     };
     doc.addEventListener("focusout", onSectionToggleFocusOut, true);
 
+    // Follow wherever the course itself navigates (nav bar, footer buttons,
+    // menu tiles) while Edit is off: the toolbar hides on a menu, and the
+    // editor's current page follows the page now shown so the left panel
+    // and the Edit switch stay in step. Evaluated only on the step where
+    // the framework finishes loading a view (it adds `is-loading-hidden`),
+    // never while the editor itself is driving the navigation.
+    {
+      const html = doc.documentElement;
+      const evaluateCanvasRoute = () => {
+        if (previewFrameRef.current?.contentDocument !== doc) return;
+        const pageNode = doc.querySelector(".page[data-adapt-id]");
+        const menuNode = doc.querySelector(".menu[data-adapt-id]");
+        if (pageNode) {
+          setCanvasIsMenu(false);
+          const shownPageId = pageNode.getAttribute("data-adapt-id");
+          const live = liveSelectionRef.current;
+          if (!editModeRef.current && shownPageId && (shownPageId !== live.selectedPageId || live.menuSelected)) {
+            setMenuSelected(false);
+            setSelectedPageId(shownPageId);
+            setSelectedSubPageId(null);
+            setSelectedArticleId(null);
+            setSelectedBlockId(null);
+            setSelectedComponentId(null);
+            setHasCanvasSelection(false);
+            setRightPanelOpen(false);
+            hasCurrentItemRef.current = false;
+          }
+        } else if (menuNode) {
+          setCanvasIsMenu(true);
+        }
+      };
+      let wasLoadingHidden = html.classList.contains("is-loading-hidden");
+      if (wasLoadingHidden) evaluateCanvasRoute();
+      new MutationObserver(() => {
+        const isLoadingHidden = html.classList.contains("is-loading-hidden");
+        if (isLoadingHidden && !wasLoadingHidden) {
+          window.requestAnimationFrame(evaluateCanvasRoute);
+        }
+        wasLoadingHidden = isLoadingHidden;
+      }).observe(html, { attributes: true, attributeFilter: ["class"] });
+    }
+
     applyPreviewSelectionStyles();
     syncPreviewInlineEditorsRef.current();
     syncPreviewTopicSettings();
@@ -9853,7 +10116,26 @@ export default function CourseEditor({
     syncPasteZones();
     syncSectionCollapseRef.current();
     primePreviewMediaFrames(doc);
-    if (!pendingLeftPanelScrollTargetRef.current && !menuSelected) {
+    // After an Edit flip with no current item there is nothing to scroll
+    // to, so the previous scroll offset is put back instead.
+    const scrollRestoreY = scrollRestoreYRef.current;
+    scrollRestoreYRef.current = null;
+    if (scrollRestoreY !== null && scrollRestoreY > 0) {
+      let attempts = 0;
+      const restore = () => {
+        if (previewFrameRef.current?.contentDocument !== doc) return;
+        const win = doc.defaultView;
+        if (!win) return;
+        // The course resets the scroll to the top in the same step that ends its loading screen, so restoring
+        // earlier would be undone; wait for that step before treating the position as restored.
+        const reachable = doc.documentElement.classList.contains("is-loading-hidden") &&
+          doc.documentElement.scrollHeight >= scrollRestoreY + win.innerHeight - 1;
+        if (reachable) win.scrollTo(0, scrollRestoreY);
+        attempts += 1;
+        if (attempts < 40 && (!reachable || Math.abs(win.scrollY - scrollRestoreY) > 2)) window.setTimeout(restore, 100);
+      };
+      restore();
+    } else if (!pendingLeftPanelScrollTargetRef.current && !menuSelected) {
       pendingLeftPanelScrollTargetRef.current = selectedComponentId
         ? { level: "component", id: selectedComponentId }
         : selectedBlockId
@@ -9865,6 +10147,9 @@ export default function CourseEditor({
               : null;
     }
     syncPreviewScrollFromLeftPanel();
+    // After a reload (e.g. leaving Edit mode) the course is still loading
+    // here; scroll to the pending item as soon as the page is ready.
+    if (pendingLeftPanelScrollTargetRef.current) scrollWhenPageReady(pendingLeftPanelScrollTargetRef.current);
 
     // Retries syncSwapPositionsControls whenever the real framework DOM
     // changes on its own (e.g. an assessment-results component finishing an
@@ -10446,7 +10731,46 @@ export default function CourseEditor({
     }
   }
 
+  // Edit off: choosing something in the left panel only brings it into view
+  // on the canvas. It becomes the current item (highlighted in the left
+  // panel and re-selected when Edit is switched on) but is never selected
+  // and the properties panel stays shut.
+  function navigateWithoutSelecting(
+    pageId: string | null,
+    scrollTarget: PendingPreviewScrollTarget | null,
+    options?: { menu?: boolean; articleId?: string; blockId?: string; componentId?: string }
+  ) {
+    setMenuSelected(!!options?.menu);
+    setSelectedPageId(pageId);
+    setSelectedSubPageId(null);
+    setSelectedArticleId(options?.articleId ?? null);
+    setSelectedBlockId(options?.blockId ?? null);
+    setSelectedComponentId(options?.componentId ?? null);
+    setHasCanvasSelection(false);
+    setRightPanelOpen(false);
+    hasCurrentItemRef.current = !options?.menu && !!pageId;
+    if (pageId && (options?.blockId || options?.componentId) && options.articleId) {
+      sectionCollapse.expandForArticle(pageId, options.articleId);
+    }
+    // The course can be navigated on its own (e.g. back to the menu) while the editor still holds the old page,
+    // so choosing that same page again changes no state and the canvas would stay where it is. Navigate it.
+    if (pageId && !options?.menu) {
+      const live = liveSelectionRef.current;
+      const doc = previewFrameRef.current?.contentDocument;
+      const shownPageId = doc?.querySelector(".page[data-adapt-id]")?.getAttribute("data-adapt-id") ?? null;
+      const srcUnchanged = live.selectedPageId === pageId && !live.menuSelected;
+      if (doc && srcUnchanged && shownPageId !== pageId && doc.documentElement.classList.contains("is-loading-hidden")) {
+        doc.defaultView?.location.assign(`#/id/${pageId}`);
+      }
+    }
+    if (scrollTarget) queuePreviewScrollFromLeftPanel(scrollTarget);
+  }
+
   function handleMenuSelect(source: SelectionSource = "internal") {
+    if (!editModeRef.current) {
+      navigateWithoutSelecting(null, source === "leftPanel" ? { level: "menu", id: null } : null, { menu: true });
+      return;
+    }
     setMenuSelected(true);
     setSelectedPageId(null);
     setHasCanvasSelection(true);
@@ -10476,9 +10800,10 @@ export default function CourseEditor({
           })()
         : (courseStructure?.modules.length ?? 0) + (courseStructure?.topics.length ?? 0);
 
-      const { topicId } = await seedDefaultModule(courseId, parentId, "New Module", childCount + 1);
+      const newModuleTitle = parentModuleId ? "New Sub-Module" : "New Module";
+      const { topicId } = await seedDefaultModule(courseId, parentId, newModuleTitle, childCount + 1);
       await loadStructureFromDatabase({ pageId: topicId });
-      setEditorToast({ type: "success", message: `"New Module" added` });
+      setEditorToast({ type: "success", message: `"${newModuleTitle}" added` });
     } catch (error) {
       console.error("Failed to add module", error);
       setEditorToast({ type: "error", message: "Could not add module" });
@@ -10611,6 +10936,10 @@ export default function CourseEditor({
     // only a genuine change of selection should snap back to the defaults,
     // otherwise whatever the user had expanded collapses every time they
     // click to type.
+    if (!editModeRef.current) {
+      navigateWithoutSelecting(pageId, source === "leftPanel" ? { level: "section", id: articleId } : null, { articleId });
+      return;
+    }
     const isSameSelection = selectedArticleId === articleId && selectedPageId === pageId;
     setSelectedPageId(pageId);
     setSelectedArticleId(articleId);
@@ -10629,6 +10958,10 @@ export default function CourseEditor({
   }
 
   function handleBlockSelect(pageId: string, articleId: string, blockId: string, source: SelectionSource = "internal") {
+    if (!editModeRef.current) {
+      navigateWithoutSelecting(pageId, source === "leftPanel" ? { level: "group", id: blockId } : null, { articleId, blockId });
+      return;
+    }
     const isSameSelection = selectedBlockId === blockId && selectedArticleId === articleId && selectedPageId === pageId;
     setSelectedPageId(pageId);
     setSelectedArticleId(articleId);
@@ -10668,6 +11001,10 @@ export default function CourseEditor({
   }
 
   function handleSubPageSelect(pageId: string, subPageId: string, source: SelectionSource = "internal") {
+    if (!editModeRef.current) {
+      navigateWithoutSelecting(pageId, source === "leftPanel" ? { level: "topic", id: pageId } : null);
+      return;
+    }
     setSelectedPageId(pageId);
     setSelectedSubPageId(subPageId);
     setHasCanvasSelection(true);
@@ -10679,6 +11016,10 @@ export default function CourseEditor({
   }
 
   function handlePageSelect(pageId: string, source: SelectionSource = "internal") {
+    if (!editModeRef.current) {
+      navigateWithoutSelecting(pageId, source === "leftPanel" ? { level: "topic", id: pageId } : null);
+      return;
+    }
     const isSameSelection = selectedPageId === pageId && !menuSelected;
     setSelectedPageId(pageId);
     setMenuSelected(false);
@@ -12344,6 +12685,62 @@ export default function CourseEditor({
     setShowUnsavedChangesModal(true);
   }
 
+  // Edit switch. Turning it off asks to save or discard first, because the
+  // plain preview shows the saved course — a pending draft would otherwise
+  // be hidden or silently differ from what was just typed. The canvas
+  // reloads on every flip so the preview is rebuilt without (or with) the
+  // editing layer; nothing is selected in either state.
+  function toggleEditMode() {
+    const next = !editModeRef.current;
+    const apply = () => {
+      const live = liveSelectionRef.current;
+      const frameWindow = previewFrameRef.current?.contentWindow ?? null;
+      const scrollY = frameWindow?.scrollY ?? 0;
+
+      editModeRef.current = next;
+      setEditMode(next);
+      setSelectedSubPageId(null);
+
+      if (!next) {
+        // Selected item becomes the current item: it stays highlighted in
+        // the left panel and the canvas scrolls back to it after reloading.
+        if (live.hasCanvasSelection && !live.menuSelected) hasCurrentItemRef.current = true;
+        setHasCanvasSelection(false);
+        setRightPanelOpen(false);
+      } else if (hasCurrentItemRef.current && live.selectedPageId && !live.menuSelected) {
+        // Re-select the current item everywhere: left panel, canvas and
+        // properties panel (editModeRef is already on, so the normal
+        // select handlers apply).
+        if (live.selectedArticleId && live.selectedBlockId && live.selectedComponentId) {
+          handleSelectComponent(live.selectedPageId, live.selectedArticleId, live.selectedBlockId, live.selectedComponentId, "leftPanel");
+        } else if (live.selectedArticleId && live.selectedBlockId) {
+          handleBlockSelect(live.selectedPageId, live.selectedArticleId, live.selectedBlockId, "leftPanel");
+        } else if (live.selectedArticleId) {
+          handleArticleSelect(live.selectedPageId, live.selectedArticleId, "leftPanel");
+        } else {
+          handlePageSelect(live.selectedPageId, "leftPanel");
+        }
+      } else {
+        setSelectedArticleId(null);
+        setSelectedBlockId(null);
+        setSelectedComponentId(null);
+        setHasCanvasSelection(false);
+        setRightPanelOpen(false);
+      }
+
+      // Nothing to scroll to → keep the reader exactly where they were.
+      scrollRestoreYRef.current = hasCurrentItemRef.current ? null : scrollY;
+      window.requestAnimationFrame(() => {
+        previewFrameRef.current?.contentWindow?.location.reload();
+      });
+    };
+    if (!next && hasUnsavedChanges) {
+      requestUnsavedChangesGuard(apply);
+      return;
+    }
+    apply();
+  }
+
   function runWithEditorExitGuard(action: () => void) {
     if (hasUnsavedChanges) {
       requestUnsavedChangesGuard(action);
@@ -12443,6 +12840,10 @@ export default function CourseEditor({
     source: SelectionSource = "internal",
     preferredAccordion: "general" | "behaviour" = "general"
   ) {
+    if (!editModeRef.current) {
+      navigateWithoutSelecting(pageId, source === "leftPanel" ? { level: "component", id: componentId } : null, { articleId, blockId, componentId });
+      return;
+    }
     const isSameSelection =
       selectedComponentId === componentId &&
       selectedBlockId === blockId &&
@@ -12482,13 +12883,17 @@ export default function CourseEditor({
     const isReplacingComponent = !!componentId && targetBlock?.components.some((component) => component.id === componentId);
     if (!targetBlock || (!isReplacingComponent && targetBlock.components.length >= 2)) return;
 
-    setSelectedPageId(pageId);
-    setSelectedArticleId(articleId);
-    setSelectedBlockId(blockId);
-    setSelectedComponentId(null);
-    setHasCanvasSelection(true);
-    setRightPanelOpen(true);
-    setRightPanelType("block");
+    // Edit off: only the picker opens. The new component becomes the current item once it is added; nothing is
+    // selected and the properties panel stays shut.
+    if (editModeRef.current) {
+      setSelectedPageId(pageId);
+      setSelectedArticleId(articleId);
+      setSelectedBlockId(blockId);
+      setSelectedComponentId(null);
+      setHasCanvasSelection(true);
+      setRightPanelOpen(true);
+      setRightPanelType("block");
+    }
     setAddComponentTarget({ pageId, articleId, blockId, ...(componentId ? { componentId } : {}) });
   }
 
@@ -12993,37 +13398,54 @@ export default function CourseEditor({
           ) : (
             <div className="h-full flex flex-col min-h-0 p-2">
               <div className="relative flex-1 min-h-0 overflow-hidden rounded-[18px] border border-[var(--life-neutral-200)] bg-white flex flex-col">
-                {selectedPageId && !menuSelected && previewSrc && (() => {
-                  const toolbarPage = contentPages.find((page) => page.id === selectedPageId);
-                  if (!toolbarPage) return null;
-                  const articleIds = toolbarPage.articles.map((article) => article.id);
-                  if (articleIds.length === 0) return null;
+                {previewSrc && (selectedPageId || menuSelected) && (editMode || !canvasIsMenu) && (() => {
+                  const toolbarPage = !menuSelected && selectedPageId
+                    ? contentPages.find((page) => page.id === selectedPageId)
+                    : undefined;
+                  const articleIds = toolbarPage ? toolbarPage.articles.map((article) => article.id) : [];
                   // Switch is ON only when EVERY section is collapsed; a mixed
                   // state is OFF. Derived each render, so it never drifts from
                   // the per-section toggles.
-                  const allCollapsed = areAllCollapsed(collapsedByTopic, toolbarPage.id, articleIds);
+                  const allCollapsed = toolbarPage && articleIds.length > 0
+                    ? areAllCollapsed(collapsedByTopic, toolbarPage.id, articleIds)
+                    : false;
                   return (
                     <div
-                      className="flex shrink-0 items-center justify-end gap-2 px-3 pt-2"
+                      className="flex shrink-0 items-center justify-end gap-4 px-3 pt-2"
                       data-section-collapse-toolbar
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <label
-                        htmlFor="section-collapse-all-switch"
-                        className="cursor-pointer select-none text-sm text-[var(--life-neutral-850)]"
-                      >
-                        Collapse all sections
-                      </label>
                       <button
-                        id="section-collapse-all-switch"
+                        id="editor-edit-mode-switch"
                         type="button"
-                        role="switch"
-                        aria-checked={allCollapsed}
-                        className="life-switch motion-reduce:!transition-none"
-                        onClick={() => (allCollapsed
-                          ? sectionCollapse.expandAllIn(toolbarPage.id)
-                          : sectionCollapse.collapseAllIn(toolbarPage.id, articleIds))}
-                      />
+                        aria-pressed={editMode}
+                        aria-label={editMode ? "Exit edit mode" : "Edit"}
+                        title={editMode ? "Exit edit mode" : "Edit"}
+                        onClick={toggleEditMode}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md cursor-pointer transition-colors motion-reduce:!transition-none ${editMode ? "bg-[var(--life-primary-500)] text-white hover:bg-[var(--life-primary-600)]" : "text-[var(--life-neutral-850)] hover:bg-[var(--life-neutral-050)]"}`}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      {toolbarPage && articleIds.length > 0 && (
+                        <div className="flex items-center gap-2">
+                          <label
+                            htmlFor="section-collapse-all-switch"
+                            className="cursor-pointer select-none text-sm text-[var(--life-neutral-850)]"
+                          >
+                            Collapse all sections
+                          </label>
+                          <button
+                            id="section-collapse-all-switch"
+                            type="button"
+                            role="switch"
+                            aria-checked={allCollapsed}
+                            className="life-switch motion-reduce:!transition-none"
+                            onClick={() => (allCollapsed
+                              ? sectionCollapse.expandAllIn(toolbarPage.id)
+                              : sectionCollapse.collapseAllIn(toolbarPage.id, articleIds))}
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -13152,9 +13574,14 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                       setRightPanelWidth(RIGHT_PANEL_MIN_WIDTH);
                     }
                   }}
-                  className={`group hidden md:flex absolute inset-y-0 left-0 z-30 w-2 cursor-col-resize touch-none items-center justify-center outline-none ${isResizingRightPanel ? "bg-[var(--life-primary-500)]/10" : ""}`}
+                  className={`group hidden md:flex absolute inset-y-0 left-0 z-30 w-2 cursor-col-resize touch-none items-center justify-start outline-none bg-transparent`}
                 >
-                  <span className={`h-12 w-1 rounded-full transition-colors ${isResizingRightPanel ? "bg-[var(--life-primary-500)]" : "bg-[#94a3b8] group-hover:bg-[var(--life-primary-500)] group-focus-visible:bg-[var(--life-primary-500)]"}`} />
+                  <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 w-[2px] transition-colors ${isResizingRightPanel ? "bg-[var(--life-primary-500)]" : "bg-transparent group-hover:bg-[var(--life-primary-500)] group-focus-visible:bg-[var(--life-primary-500)]"}`} />
+                  <span className={`relative flex flex-col items-center gap-[3px] transition-opacity ${isResizingRightPanel ? "opacity-0" : "group-hover:opacity-0 group-focus-visible:opacity-0"}`} aria-hidden="true">
+                    <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
+                    <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
+                    <span className="h-[3px] w-[3px] rounded-full bg-[var(--life-neutral-400)]" />
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -13170,6 +13597,22 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                 </button>
                 <div ref={rightPanelScrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
                 {(() => {
+                // Nothing selected (editor just opened, or the selection was
+                // cleared) — the panel can still be expanded by hand.
+                if (!editMode || !hasCanvasSelection) {
+                  return (
+                    <div className="px-6 py-10 text-center" role="status">
+                      <p className="text-[13px] font-semibold text-[var(--life-neutral-850)]">
+                        {editMode ? "No element selected" : "Edit mode is off"}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--life-neutral-600)]">
+                        {editMode
+                          ? "Select an element on the page to edit its properties."
+                          : "Turn on Edit, then select an element on the page to edit its properties."}
+                      </p>
+                    </div>
+                  );
+                }
                 const page = selectedPageId ? contentPages.find((p) => p.id === selectedPageId) : undefined;
                 const article = page && selectedArticleId ? page.articles.find((a) => a.id === selectedArticleId) : undefined;
                 const block = article && selectedBlockId ? article.blocks.find((b) => b.id === selectedBlockId) : undefined;
@@ -14121,7 +14564,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                     componentId: component.id,
                                     resolveAssetPreviewUrl: resolveTopicAssetPreviewUrl,
                                     onPickAsset: (assetPath, assetType) => setTopicAssetPickerTarget({ scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath, assetType }),
-                                    onPickExternal: (assetPath, currentValue) => setTopicExternalAssetTarget({ pageId: page.id, target: { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }, initialValue: currentValue, title: "Select External Asset" }),
+                                    onPickExternal: (assetPath, currentValue, _extensionKey, assetType) => setTopicExternalAssetTarget({ pageId: page.id, target: { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }, initialValue: currentValue, title: "Select External Asset", assetType }),
                                     onClear: (assetPath) => clearTopicAssetSelection(page.id, { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }),
                                   };
                                   return fieldKeys.map((key) => {
@@ -14329,6 +14772,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
           open={!!topicExternalAssetTarget}
           title={topicExternalAssetTarget?.title || "Select External Asset"}
           initialValue={topicExternalAssetTarget?.initialValue || ""}
+          assetType={topicExternalAssetTarget?.assetType}
           onCancel={() => setTopicExternalAssetTarget(null)}
           onSave={(value) => {
             if (topicExternalAssetTarget) {

@@ -61,9 +61,9 @@ const newTopic = (sortOrder: number): STopic => ({
   sortOrder,
   sections: [newSection(true)],
 });
-const newModule = (sortOrder: number): SModule => ({
+const newModule = (sortOrder: number, isSubModule = false): SModule => ({
   id: tmpId(),
-  title: "New Module",
+  title: isSubModule ? "New Sub-Module" : "New Module",
   sortOrder,
   modules: [],
   // topics: [],
@@ -311,7 +311,7 @@ export function useCourseStructure(courseId: string, courseTitle = "Course") {
   const addModuleAt = useCallback((parentId: string) => {
     edit((d) => {
       const c = container(d, parentId, courseId);
-      c.modules.push(newModule(nextChildSortOrder(c)));
+      c.modules.push(newModule(nextChildSortOrder(c), parentId !== courseId));
     });
   }, [edit, courseId]);
   const addModule = useCallback(() => addModuleAt(courseId), [addModuleAt, courseId]);

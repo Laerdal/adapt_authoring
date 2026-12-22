@@ -62,7 +62,7 @@ export const THEME_PREVIEW_INFO = {
   title: "Info",
   livePreviewLabel: "Live Preview",
   livePreviewText:
-    "The live preview shows how heading and paragraph fonts, text colours (including font, heading, instruction, and link styles), and background colours for pages, articles, blocks, and components will appear. It also reflects navigation background settings and progress fill colours. Please note that preview colours may differ slightly from the final rendered output, as text colours are adjusted during course preview to ensure optimal visual consistency.",
+    "The live preview shows how heading and paragraph fonts, text colours (including font, heading, instruction, and link styles), and background colours for pages, sections, content groups, and components will appear. It also reflects navigation background settings and progress fill colours. Please note that preview colours may differ slightly from the final rendered output, as text colours are adjusted during course preview to ensure optimal visual consistency.",
   accessibilityLabel: "Accessibility",
   accessibilityText:
     "Colour contrast is automatically checked across navigation elements, menus, notify pop‑ups, and drawers to ensure accessibility compliance. During course preview, text colours may be modified to maintain proper contrast ratios, which can result in slight variations from the initial preview.",
@@ -2090,7 +2090,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
               <div style={{ maxWidth: '560px', margin: '0 auto' }}>
                 <div style={{ padding: '6px 0 14px', backgroundColor: pageHeaderPreviewBg }}>
                   <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: titleSize || '3rem', fontWeight: 700, color: previewDarkMode ? '#ffffff' : pageHeaderTitleColor, lineHeight: 1.2, marginBottom: '2rem' }}>
-                    New Topic Title
+                    Topic Title
                   </div>
                   <div style={{ fontFamily: `${paragraphFont}, sans-serif`, color: previewDarkMode ? textColor : pageHeaderSubtitleColor, fontSize: `${paragraphSize.size}rem`, lineHeight: 1.45 }}>
                     Topic subtitle
@@ -2105,17 +2105,17 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
 
                 <div style={{ border: `1px solid ${previewDarkMode ? '#4b5563' : '#d1d5db'}`, borderRadius: '10px', background: articlePreviewBg, padding: `${articleTop}px 12px ${articleBottom}px`, marginTop: '10px' }}>
                   <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: `${articleSize.size}rem`, fontWeight: 700, color: headingColor, lineHeight: 1.2, marginBottom: '1rem' }}>
-                    New Article Title
+                    Section Title
                   </div>
 
                   <div style={{ border: `1px solid ${previewDarkMode ? '#4b5563' : '#9fc9dd'}`, borderRadius: '10px', background: blockPreviewBg, padding: `${blockTop}px 12px ${blockBottom}px`, marginTop: '10px' }}>
                     <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: `${blockSize.size}rem`, fontWeight: 700, color: headingColor, lineHeight: 1.2, marginBottom: '1rem' }}>
-                      New Block Title
+                      Content Group Title
                     </div>
 
                     <div style={{ border: `1px solid ${previewDarkMode ? '#6b7280' : '#d1d5db'}`, borderRadius: '10px', background: componentPreviewBg, padding: '12px', marginTop: '10px', boxShadow: previewDarkMode ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.05)' }}>
                       <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: `${componentSize.size}rem`, fontWeight: 700, color: headingColor, lineHeight: 1.2, marginBottom: '1rem' }}>
-                        New Component Title
+                        Component Title
                       </div>
                       <div style={{ fontFamily: `${paragraphFont}, sans-serif`, fontSize: `${paragraphSize.size}rem`, color: textColor, marginBottom: '1rem' }}>
                         Body text

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
-import { GripVertical } from "lucide-react";
+import type { CSSProperties, HTMLAttributes, MutableRefObject, ReactNode } from "react";
+import { ChevronsDownUp, ChevronsUpDown, GripVertical } from "lucide-react";
 import { computeDrop, type Dragged, type RowRef } from "../course/CourseStructureTree";
 import { flattenStructure, moveCourseStructure } from "../../hooks/useCourseStructure";
 import { StructureIcon, STRUCTURE_ICON_COLOR_CLASS } from "@/components/course/StructureIcons";
@@ -36,6 +36,8 @@ function MaskIcon({ file, className }: { file: string; className?: string }) {
 
 interface CourseOutlinePanelProps {
   courseId: string;
+  // Lives in the parent so it survives the panel being closed and reopened (that remounts this component).
+  entryConsumedRef?: MutableRefObject<boolean>;
   panelWidth: number;
   panelActionsAlignToTitles: boolean;
   onMove?: (level: StructureLevel, id: string, parentId: string, beforeId: string | null) => void;
@@ -374,6 +376,7 @@ function InlineAddRow({
 }
 
 export default function CourseOutlinePanel({
+  entryConsumedRef,
   courseId,
   panelWidth,
   panelActionsAlignToTitles,
@@ -407,6 +410,9 @@ export default function CourseOutlinePanel({
 }: CourseOutlinePanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const treeScrollRef = useRef<HTMLDivElement>(null);
+  const ownEntryRef = useRef(false);
+  const entryRef = entryConsumedRef ?? ownEntryRef;
+  const prevPageRef = useRef<string | null>(null);
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [expandedTopics, setExpandedTopics] = useState<Record<string, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
@@ -491,6 +497,43 @@ export default function CourseOutlinePanel({
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
+  // The page that is open is the only expanded topic (in both preview and edit mode), together with whatever holds the
+  // active section / content group / component. The first state after the editor opens is left collapsed.
+  useEffect(() => {
+    if (!selectedPageId) return;
+    const pageOnly = !selectedSubPageId && !selectedArticleId && !selectedBlockId && !selectedComponentId;
+    if (!entryRef.current) {
+      entryRef.current = true;
+      if (pageOnly) return;
+    }
+    const pageChanged = prevPageRef.current !== selectedPageId;
+    prevPageRef.current = selectedPageId;
+    const moduleChain = (() => {
+      const walk = (modules: SModule[], trail: string[]): string[] | null => {
+        for (const mod of modules) {
+          const next = [...trail, mod.id];
+          if (mod.topics.some((topic) => topic.id === selectedPageId)) return next;
+          const found = walk(mod.modules, next);
+          if (found) return found;
+        }
+        return null;
+      };
+      return courseStructure ? walk(courseStructure.modules, []) ?? [] : [];
+    })();
+    if (moduleChain.length) {
+      setExpandedModules((previous) => {
+        if (moduleChain.every((id) => previous[id] ?? true)) return previous;
+        const next = { ...previous };
+        moduleChain.forEach((id) => { next[id] = true; });
+        return next;
+      });
+    }
+    setExpandedTopics({ [selectedPageId]: true });
+    setExpandedSections((previous) => ({ ...(pageChanged ? {} : previous), ...(selectedArticleId ? { [selectedArticleId]: true } : {}) }));
+    setExpandedGroups((previous) => ({ ...(pageChanged ? {} : previous), ...(selectedBlockId ? { [selectedBlockId]: true } : {}) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPageId, selectedSubPageId, selectedArticleId, selectedBlockId, selectedComponentId]);
+
   // A newly added/copied node becomes the selection while the tree may have
   // grown past the viewport, leaving its marker off-screen. Deferred a frame so
   // the row exists before it is measured.
@@ -519,8 +562,36 @@ export default function CourseOutlinePanel({
     courseStructure,
   ]);
 
-  function isExpanded(state: Record<string, boolean>, id: string) {
-    return state[id] ?? true;
+  // Topics, sections and content groups start collapsed; modules start expanded so the topics stay reachable.
+  function isExpanded(state: Record<string, boolean>, id: string, fallback = false) {
+    return state[id] ?? fallback;
+  }
+
+  const allTopicsCollapsed = contentPages.every((page) => !isExpanded(expandedTopics, page.id));
+
+  // Same behaviour as "Collapse all sections" on the canvas: collapses every topic (and what is inside them),
+  // or expands everything again when they are all collapsed already.
+  function toggleAllTopics() {
+    setActiveAddMenu(null);
+    if (!allTopicsCollapsed) {
+      setExpandedTopics({});
+      setExpandedSections({});
+      setExpandedGroups({});
+      return;
+    }
+    const topics: Record<string, boolean> = {};
+    const sections: Record<string, boolean> = {};
+    const groups: Record<string, boolean> = {};
+    contentPages.forEach((page) => {
+      topics[page.id] = true;
+      page.articles.forEach((article) => {
+        sections[article.id] = true;
+        article.blocks.forEach((block) => { groups[block.id] = true; });
+      });
+    });
+    setExpandedTopics(topics);
+    setExpandedSections(sections);
+    setExpandedGroups(groups);
   }
 
   function runAddAction(target: AddMenuTarget) {
@@ -614,6 +685,8 @@ export default function CourseOutlinePanel({
           labelColorClass="text-[var(--life-primary-700)]"
           onClick={() => {
             setActiveAddMenu(null);
+            // Choosing the topic that is already current changes no selection, so open it here.
+            setExpandedTopics({ [page.id]: true });
             onPageSelect(page.id);
           }}
           icon={<StructureIcon level="topic" size={14} className={STRUCTURE_ICON_COLOR_CLASS.topic} />}
@@ -840,12 +913,12 @@ export default function CourseOutlinePanel({
           labelColorClass="text-[var(--life-accent1-700)]"
           onClick={() => {
             setActiveAddMenu(null);
-            setExpandedModules((previous) => ({ ...previous, [mod.id]: !isExpanded(previous, mod.id) }));
+            setExpandedModules((previous) => ({ ...previous, [mod.id]: !isExpanded(previous, mod.id, true) }));
           }}
           icon={<StructureIcon level="module" size={14} className={STRUCTURE_ICON_COLOR_CLASS.module} />}
           canExpand={true}
-          expanded={isExpanded(expandedModules, mod.id)}
-          onToggleExpand={() => setExpandedModules((previous) => ({ ...previous, [mod.id]: !isExpanded(previous, mod.id) }))}
+          expanded={isExpanded(expandedModules, mod.id, true)}
+          onToggleExpand={() => setExpandedModules((previous) => ({ ...previous, [mod.id]: !isExpanded(previous, mod.id, true) }))}
           showAdd={true}
           onAdd={() => {
             onAddSubModule?.(mod.id);
@@ -863,7 +936,7 @@ export default function CourseOutlinePanel({
           toggleLabel="module"
         />
 
-        {isExpanded(expandedModules, mod.id) && (
+        {isExpanded(expandedModules, mod.id, true) && (
           <div>
             {children.map((child) => {
               if (child.kind === "module") {
@@ -906,6 +979,17 @@ export default function CourseOutlinePanel({
               title="Add Module"
             >
               <StructureIcon level="module" size={14} className="text-[var(--life-accent1-400)]" />
+            </button>
+          )}
+          {contentPages.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleAllTopics}
+              className="life-icon-btn life-icon-btn--sm"
+              aria-label={allTopicsCollapsed ? "Expand all topics" : "Collapse all topics"}
+              title={allTopicsCollapsed ? "Expand all topics" : "Collapse all topics"}
+            >
+              {allTopicsCollapsed ? <ChevronsUpDown size={16} aria-hidden="true" /> : <ChevronsDownUp size={16} aria-hidden="true" />}
             </button>
           )}
           <button

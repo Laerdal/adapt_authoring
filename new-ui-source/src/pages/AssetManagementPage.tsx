@@ -1267,7 +1267,11 @@ export function AssetManagementWorkspace({
       <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6 md:px-8">
         <div className="grid grid-cols-[minmax(0,1fr)_168px] items-start gap-3 sm:grid-cols-[minmax(0,1fr)_220px] sm:gap-4 md:grid-cols-[minmax(0,1fr)_280px] md:gap-6 xl:grid-cols-[minmax(0,1fr)_340px] mt-2">
           <div className="min-w-0">
-        {filtered.length === 0 ? (
+        {isLoadingAssets ? (
+          <div className="flex flex-col items-center justify-center py-24 text-center">
+            <p className="text-sm font-medium text-[var(--life-neutral-700)]">Loading assets...</p>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <div className="w-16 h-16 rounded-2xl bg-[var(--life-neutral-050)] flex items-center justify-center mb-4">
               <svg width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="#9ca3af" strokeWidth={1.5}>

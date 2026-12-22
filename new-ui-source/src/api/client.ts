@@ -6,6 +6,7 @@
 import { API_BASE_URL } from "@/utils/constants";
 import { redirectToLogin } from "@/utils/authRedirect";
 import { saveDraftsToSession } from "@/helpers/draftStore";
+import { isSchemaEndpoint, relabelSchemaForStudio } from "@/helpers/studioSchemaLabels";
 
 export interface RequestOptions extends RequestInit {
   headers?: Record<string, string>;
@@ -72,7 +73,13 @@ class ApiClient {
         throw err;
       }
 
-      return await response.json();
+      const data = await response.json();
+      // Plugin schemas are shared with the classic tool and use "article"/"block"; Studio shows
+      // "section"/"content group". Display text only - see helpers/studioSchemaLabels.ts.
+      if ((!options.method || options.method === "GET") && isSchemaEndpoint(endpoint)) {
+        return relabelSchemaForStudio(data) as T;
+      }
+      return data;
     } catch (error) {
       console.error("API Error:", error);
       throw error;
