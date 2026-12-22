@@ -10,6 +10,8 @@ define(function(require){
     initialize: function() {
       this.listenTo(Origin, 'login:changed', this.loginChanged);
       this.listenTo(Origin, 'location:change', this.render);
+      // Origin.constants (conf/config.json values) may arrive after the first render.
+      this.listenTo(Origin, 'constants:loaded', this.render);
       this.render();
     },
 
@@ -20,7 +22,9 @@ define(function(require){
     render: function() {
       var data = this.model ? this.model.toJSON() : {};
       data = $.extend({}, data, {
-        inEditor: Origin.location && Origin.location.module === 'editor'
+        inEditor: Origin.location && Origin.location.module === 'editor',
+        // Only hidden when "hideStudio" is present in conf/config.json and true; missing or anything else = shown.
+        hideStudio: !!Origin.constants && Origin.constants.hideStudio === true
       });
       var template = Handlebars.templates[this.constructor.template];
       this.$el.html(template(data));
