@@ -48,8 +48,23 @@ const AssetPickerModal = lazy(() => import('./AssetPickerModal'))
 interface AiAssistantProps {
   context?: string
   suggestions?: string[]
-  /** When provided, AI replies show Dismiss / "Use suggestion" and call this with the reply text. */
-  onUseSuggestion?: (text: string) => void
+  /**
+   * Run an AI action (e.g. the storyboard card's "Improve content") in the panel:
+   * opens a fresh chat showing the action as a chip, "thinking", then the output
+   * with Dismiss / Use suggestion. Re-runs whenever `request.id` changes.
+   */
+  request?: SamActionRequest | null
+}
+
+export interface SamActionRequest {
+  /** Unique per run (a new id triggers a new run). */
+  id: string
+  /** Chip text in the user message, e.g. "Improve content". */
+  label: string
+  /** Produces the suggestion. Rejecting shows the error message in the chat. */
+  run: () => Promise<string>
+  /** "Use suggestion" — apply the output to the page. */
+  onUse: (text: string) => void
 }
 
 // Figma "Adapt 2026" — Samaritan AI: quick-start chips.
@@ -190,7 +205,7 @@ function formatMessage(text: string): string {
 export default function AiAssistant({
   context = 'Dashboard',
   suggestions = DEFAULT_SUGGESTIONS,
-  onUseSuggestion,
+  request,
 }: AiAssistantProps) {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<'chat' | 'history' | 'settings'>('chat')
@@ -222,6 +237,9 @@ export default function AiAssistant({
   const reqRef = useRef(0)
   const pickRef = useRef<{ cancel: () => void } | null>(null)
   const recRef = useRef<SpeechRecognitionLike | null>(null)
+  // actionId → "Use suggestion" handler for runs started via `request`.
+  const useHandlersRef = useRef<Map<string, (text: string) => void>>(new Map())
+  const requestsRef = useRef<Map<string, SamActionRequest>>(new Map())
 
   const started = messages.some((m) => m.role === 'user')
   const showChips = !started && !busy && view === 'chat'
@@ -254,7 +272,13 @@ export default function AiAssistant({
       const id = convIdRef.current
       const existing = prev.find((c) => c.id === id)
       const next = [
-        { id, title: existing?.title ?? conversationTitle(messages), updatedAt: Date.now(), messages },
+        {
+          id,
+          title: existing?.title ?? conversationTitle(messages),
+          updatedAt: Date.now(),
+          // The Use-suggestion handler only lives for this session.
+          messages: messages.map((m) => (m.suggestion ? { ...m, suggestion: false } : m)),
+        },
         ...prev.filter((c) => c.id !== id),
       ]
       saveSamHistory(next)
@@ -332,7 +356,7 @@ export default function AiAssistant({
         const text = reply?.trim() || "Sorry, I didn't get a response. Please try again."
         setMessages((prev) => [
           ...prev,
-          { role: 'ai', text, citationBadges, suggestion: !!onUseSuggestion },
+          { role: 'ai', text, citationBadges },
         ])
         refreshCredits()
         return text
@@ -348,8 +372,61 @@ export default function AiAssistant({
         }
       }
     },
-    [input, busy, attachments, includeContext, routeHint, settings, onUseSuggestion, refreshCredits]
+    [input, busy, attachments, includeContext, routeHint, settings, refreshCredits]
   )
+
+  // ── Action runs (storyboard card dropdown) ─────────────────────────────
+  const runAction = useCallback(
+    (req: SamActionRequest) => {
+      const reqId = ++reqRef.current
+      stopSpeaking()
+      setSpeakingIdx(null)
+      convIdRef.current = newConversationId()
+      useHandlersRef.current.set(req.id, req.onUse)
+      requestsRef.current.set(req.id, req)
+      setOpen(true)
+      setView('chat')
+      setVoiceOpen(false)
+      setInput('')
+      setAttachments([])
+      setNotice(null)
+      setMessages([
+        { role: 'ai', text: GREETING },
+        { role: 'user', text: req.label, chip: true },
+      ])
+      setBusy(true)
+      req
+        .run()
+        .then((out) => {
+          if (reqRef.current !== reqId) return // stopped, or superseded by another run
+          const text = out?.trim()
+          setMessages((prev) => [
+            ...prev,
+            text
+              ? { role: 'ai', text, suggestion: true, actionId: req.id }
+              : { role: 'ai', text: 'Sam returned no content. Please try again.' },
+          ])
+        })
+        .catch((err) => {
+          if (reqRef.current !== reqId) return
+          setMessages((prev) => [
+            ...prev,
+            { role: 'ai', text: err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.' },
+          ])
+        })
+        .finally(() => {
+          if (reqRef.current === reqId) setBusy(false)
+        })
+    },
+    []
+  )
+  const lastRequestId = useRef<string | null>(null)
+  useEffect(() => {
+    if (!request || request.id === lastRequestId.current) return
+    lastRequestId.current = request.id
+    runAction(request)
+  }, [request, runAction])
+
   const sendRef = useRef(send)
   sendRef.current = send
   const askForVoice = useCallback((text: string) => sendRef.current(text), [])
@@ -543,6 +620,12 @@ export default function AiAssistant({
 
   function tryAgain(idx: number) {
     setMoreIdx(null)
+    // A reply from an action run (Improve content / Rewrite / Summarize) re-runs that action.
+    const actionReq = messages[idx]?.actionId ? requestsRef.current.get(messages[idx].actionId!) : undefined
+    if (actionReq) {
+      runAction(actionReq)
+      return
+    }
     const prevUser = [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user')
     if (prevUser) void send(prevUser.text, { chip: prevUser.chip })
   }
@@ -551,8 +634,8 @@ export default function AiAssistant({
     setMessages((prev) => prev.map((m, i) => (i === idx ? { ...m, suggestion: false } : m)))
   }
 
-  function useSuggestion(idx: number, text: string) {
-    onUseSuggestion?.(text)
+  function useSuggestion(idx: number, actionId: string, text: string) {
+    useHandlersRef.current.get(actionId)?.(text)
     dismissSuggestion(idx)
   }
 
@@ -795,7 +878,7 @@ export default function AiAssistant({
                     </div>
                   )}
 
-                  {!isGreeting && msg.suggestion && onUseSuggestion && (
+                  {!isGreeting && msg.suggestion && msg.actionId && useHandlersRef.current.has(msg.actionId) && (
                     <div className="flex items-center justify-end" style={{ gap: 'var(--life-space-200, 16px)' }}>
                       <button
                         type="button"
@@ -807,7 +890,7 @@ export default function AiAssistant({
                       </button>
                       <button
                         type="button"
-                        onClick={() => useSuggestion(i, msg.text)}
+                        onClick={() => useSuggestion(i, msg.actionId!, msg.text)}
                         className="h-10 rounded-lg px-4 font-bold text-white hover:brightness-95"
                         style={{ fontSize: 18, background: 'var(--life-color-bg-fill-primary, #2e7fa1)' }}
                       >

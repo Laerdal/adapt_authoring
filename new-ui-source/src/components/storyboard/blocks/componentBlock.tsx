@@ -31,7 +31,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { createReactBlockSpec } from '@blocknote/react';
-import { storyboardActions } from '../storyboardActions';
+import { SAM_STORYBOARD_ACTIONS, storyboardActions, type SamStoryboardAction } from '../storyboardActions';
 import { resolveCommentAnchor } from '../commentAnchor';
 import type { AssetKind } from '@/api/adaptAuthoring';
 import AssetPickerModal from '@/components/common/AssetPickerModal';
@@ -40,7 +40,7 @@ import { BasicRichTextEditor } from '@/components/common';
 import { sanitizeEditorHtml } from '@/components/common/BasicRichTextEditor';
 import { CheckboxIndicator } from '@/components/common/Checkbox';
 import { emptyMediaData, h5pEmbedUrl, safePreviewSrc, toEmbedUrl, type AssetRef, type ImageData, type MediaData, type MediaSourceKey } from '../mediaMapping';
-import SamaritanIcon from '../SamaritanIcon';
+import SamAiButton from '../SamAiButton';
 import H5pPreview from '../H5pPreview';
 
 // YouTube/Vimeo → iframe embed; direct file URLs → <video>. Matches Lovable.
@@ -998,12 +998,13 @@ export const componentBlock = createReactBlockSpec(
       // AI is an ACTION: open the Samaritan popup seeded with this card's text.
       // Both Apply modes stay INSIDE this component (no new component is
       // created): Replace overwrites the content, Insert appends to it.
-      const openAi = () => {
-        storyboardActions.openAi({
-          initialText: plainText(model.description || (model.items || []).map((i) => i.body).join('\n')),
-          onReplace: (text) => setData({ ...model, description: text }),
-          onInsert: (text) =>
-            setData({ ...model, description: model.description ? `${model.description}\n\n${text}` : text }),
+      const openSam = (action: SamStoryboardAction) => {
+        storyboardActions.openSam({
+          action,
+          label: SAM_STORYBOARD_ACTIONS.find((a) => a.action === action)?.label ?? action,
+          text: plainText(model.description || (model.items || []).map((i) => i.body).join('\n')),
+          // "Use suggestion" moves the output into the component description.
+          onUse: (text) => setData({ ...model, description: text }),
         });
       };
 
@@ -1051,9 +1052,7 @@ export const componentBlock = createReactBlockSpec(
             <HeaderBtn onClick={() => setData({ ...model, showTitle: !model.showTitle })} active={model.showTitle} title="Show the title to learners">
               <Check className="h-3 w-3" /> Show title
             </HeaderBtn>
-            <HeaderBtn onClick={openAi} title="AI Assistance">
-              <SamaritanIcon className="h-3 w-3" /> AI
-            </HeaderBtn>
+            <SamAiButton onSelect={openSam} />
             <HeaderBtn onClick={openComment} title="Comment on this component">
               <MessageSquare className="h-3 w-3" /> Comment
             </HeaderBtn>

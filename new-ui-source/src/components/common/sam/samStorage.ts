@@ -35,6 +35,8 @@ export interface SamMessage {
   citationBadges?: CitationBadge[]
   /** The AI reply can be applied to the page (shows Dismiss / Use suggestion). */
   suggestion?: boolean
+  /** Links a suggestion reply to its "Use suggestion" handler for this session. */
+  actionId?: string
   feedback?: 'up' | 'down'
 }
 
