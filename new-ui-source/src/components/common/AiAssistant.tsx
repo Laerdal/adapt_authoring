@@ -576,7 +576,7 @@ export default function AiAssistant({
       {/* Panel — Figma "Adapt 2026" node 1979:2518 (LifeSamaritanPanel) */}
       {open && (
         <div
-          className="relative flex flex-col overflow-hidden w-[432px] max-w-[calc(100vw-48px)] h-[720px] max-h-[calc(100vh-120px)]"
+          className="relative flex flex-col overflow-hidden w-[clamp(360px,25vw,432px)] max-w-[calc(100vw-48px)] h-[720px] max-h-[calc(100vh-120px)]"
           style={{
             background: 'var(--life-color-bg-fill-inverse-hover, #fff)',
             border: 'var(--life-border-sm, 1px) solid var(--life-color-border-subtle, #ccc)',
