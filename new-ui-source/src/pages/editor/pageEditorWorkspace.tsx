@@ -33,6 +33,8 @@ import CourseStructureMap from "../../components/course/CourseStructureMap";
 import { StructureIcon, STRUCTURE_ICON_COLOR_CLASS } from "../../components/course/StructureIcons";
 import { UnsavedChangesModal } from "../setup/unsavedChangesModal";
 import PublishCourseDialog, { type PublishCoursePhase } from "../../components/publish/PublishCourseDialog";
+import ExportPwaDialog from "../../components/publish/ExportPwaDialog";
+import { usePwaExport } from "../../hooks/usePwaExport";
 import PageEditorTopBar from "./pageEditorTopBar";
 import PageEditorNavigation from "./pageEditorNavigation";
 import { areAllCollapsed, ensureSectionToggleButton, syncSectionCollapseControls, useSectionCollapse } from "./sectionCollapse";
@@ -3625,6 +3627,7 @@ export default function CourseEditor({
   }, [clipboardEntry]);
   const [publishDialogPhase, setPublishDialogPhase] = useState<PublishCoursePhase | null>(null);
   const [publishResult, setPublishResult] = useState<{ zipName?: string; downloadUrl?: string; message?: string }>({});
+  const pwaExport = usePwaExport(courseId);
   const [componentSubtitleSchemaSupport, setComponentSubtitleSchemaSupport] = useState<Record<string, boolean>>({});
   const [componentInstructionSchemaSupport, setComponentInstructionSchemaSupport] = useState<Record<string, boolean>>({});
   const [topicAssetPickerTarget, setTopicAssetPickerTarget] = useState<TopicAssetTarget | null>(null);
@@ -13276,6 +13279,8 @@ export default function CourseEditor({
         onSelectPreflight={() => openSetupPanel("publish")}
         onSelectPublish={openPublishDialog}
         onSelectPublishToKnowledgeHub={() => openSetupPanel("publish-knowledge-hub")}
+        // The server exports the saved (database) content, so unsaved draft edits must be saved or discarded first.
+        onSelectExportPwa={() => runWithEditorExitGuard(pwaExport.open)}
         isSaving={isSavingSelection}
         isSaveDisabled={!hasUnsavedChanges}
       />
@@ -14817,7 +14822,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
             if (!ok) return;
             runPendingGuardedAction();
           }}
-          message="You have unsaved changes. Save before leaving this page?"
+          message="You have unsaved changes. Save before continuing?"
         />
 
         {/* Success / info / error toast — same treatment as the Course Settings pages. */}
@@ -14932,6 +14937,10 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
           onCancel={() => setTopicClipboardEntry(null)}
           onConfirm={() => void handlePasteTopicFromClipboard()}
         />
+
+        {pwaExport.state.phase && (
+          <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} />
+        )}
 
         {publishDialogPhase && (
           <PublishCourseDialog

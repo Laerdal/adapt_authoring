@@ -9,6 +9,8 @@ import ExportMenu, { ExportStatusPopup } from "../components/importExport/Export
 import { runExportSourceAction } from "../helpers/importExportHelper";
 import PublishMenuButton from "../components/publish/PublishMenuButton";
 import PublishCourseDialog, { type PublishCoursePhase } from "../components/publish/PublishCourseDialog";
+import ExportPwaDialog from "../components/publish/ExportPwaDialog";
+import { usePwaExport } from "../hooks/usePwaExport";
 import ErrorDialog from "../components/common/ErrorDialog";
 
 type DeviceMode = "desktop" | "tablet" | "mobile";
@@ -71,6 +73,7 @@ export default function CoursePreviewPage() {
   const [exportPopup, setExportPopup] = useState<{ status: "processing" | "success" | "error"; message: string } | null>(null);
   const [publishDialogPhase, setPublishDialogPhase] = useState<PublishCoursePhase | null>(null);
   const [publishResult, setPublishResult] = useState<{ zipName?: string; downloadUrl?: string; message?: string }>({});
+  const pwaExport = usePwaExport(id);
 
   usePageLoader(false);
 
@@ -522,6 +525,7 @@ export default function CoursePreviewPage() {
             onSelectPreflight={() => runWithQuickEditGuard(() => navigate(`/course/${id}/setup?panel=publish`))}
             onSelectPublish={() => runWithQuickEditGuard(openPublishDialog)}
             onSelectPublishToKnowledgeHub={() => runWithQuickEditGuard(() => navigate(`/course/${id}/setup?panel=publish-knowledge-hub`))}
+            onSelectExportPwa={() => runWithQuickEditGuard(pwaExport.open)}
           />
         </div>
       </div>
@@ -647,6 +651,10 @@ export default function CoursePreviewPage() {
         debugDetails={previewErrorMessage}
         onClose={closePreviewErrorDialog}
       />
+
+      {pwaExport.state.phase && (
+        <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} />
+      )}
 
       {publishDialogPhase && (
         <PublishCourseDialog
