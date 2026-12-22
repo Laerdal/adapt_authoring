@@ -1,15 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { canAccessDashboardSection, type DashboardSection, useAuth } from "@/context/AuthContext";
+import EditorMaskIcon from "@/components/editor/EditorMaskIcon";
 
 const navMain = [
-  {
-    label: "All Courses",
-    icon: (
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-      </svg>
-    ),
-  },
   {
     label: "My Courses",
     icon: (
@@ -29,9 +23,10 @@ const navMain = [
   },
 ];
 
-const navSecondary = [
+const navSecondary: Array<{ label: string; sectionKey: DashboardSection; icon: React.ReactNode }> = [
   {
     label: "Asset Management",
+    sectionKey: "asset-management",
     icon: (
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -40,28 +35,18 @@ const navSecondary = [
   },
   {
     label: "Template Management",
-    icon: (
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
-      </svg>
-    ),
+    sectionKey: "template-management",
+    icon: <EditorMaskIcon file="templateMngt-icon.svg" className="block w-[18px] h-[18px] shrink-0 bg-current" />,
   },
   {
     label: "User Management",
-    icon: (
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m9-4a4 4 0 11-8 0 4 4 0 018 0zm6 4a3 3 0 00-3-3m-12 3a3 3 0 013-3" />
-      </svg>
-    ),
+    sectionKey: "user-management",
+    icon: <EditorMaskIcon file="user-icon.svg" className="block w-[18px] h-[18px] shrink-0 bg-current" />,
   },
   {
     label: "Plugin Management",
-    icon: (
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M11 4H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2v-5M16 4l4 4-8 8H8v-4l8-8z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M18 2l4 4" />
-      </svg>
-    ),
+    sectionKey: "plugin-management",
+    icon: <EditorMaskIcon file="plugin-icon.svg" className="block w-[18px] h-[18px] shrink-0 bg-current" />,
   },
 ];
 
@@ -73,15 +58,25 @@ interface SidebarProps {
 
 export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const location = useLocation();
-  const [active, setActive] = useState(
-    location.pathname === "/users" ? "User Management" :
-    location.pathname === "/plugins" ? "Plugin Management" :
-    location.pathname === "/assets" ? "Asset Management" :
-    location.pathname === "/templates" ? "Template Management" :
-    location.pathname === "/my-courses" ? "My Courses" :
-    location.pathname === "/shared" ? "Shared with Me" :
-    "All Courses"
-  );
+  const { user } = useAuth();
+  const visibleSecondaryNav = navSecondary.filter((item) => canAccessDashboardSection(user, item.sectionKey));
+
+  const getActiveLabel = (pathname: string): string => {
+    const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+
+    if (normalizedPath === "/users") return "User Management";
+    if (normalizedPath === "/plugins") return "Plugin Management";
+    if (normalizedPath === "/assets") return "Asset Management";
+    if (normalizedPath === "/templates") return "Template Management";
+    if (normalizedPath === "/shared") return "Shared with Me";
+    return "My Courses";
+  };
+
+  const [active, setActive] = useState(() => getActiveLabel(location.pathname));
+
+  useEffect(() => {
+    setActive(getActiveLabel(location.pathname));
+  }, [location.pathname]);
 
   // Close drawer on route change / escape key
   useEffect(() => {
@@ -103,8 +98,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   }, [mobileOpen]);
 
   const NAV_ROUTES: Record<string, string> = {
-    "All Courses": "/",
-    "My Courses": "/my-courses",
+    "My Courses": "/dashboard",
     "Shared with Me": "/shared",
     "User Management": "/users",
     "Plugin Management": "/plugins",
@@ -115,33 +109,32 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const NavItem = ({ label, icon }: { label: string; icon: React.ReactNode }) => {
     const isActive = active === label;
     const href = NAV_ROUTES[label];
-    const cls = `w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors text-left ${
-      isActive ? "bg-[#2d6fa8] text-white font-medium" : "text-[#374151] hover:bg-[#f3f4f6] font-normal"
-    }`;
+    const cls = "life-nav-item";
+    const ariaCurrent = isActive ? "page" : undefined;
     const content = (
       <>
-        <span className={isActive ? "text-white" : "text-[#6b7280]"}>{icon}</span>
+        <span className="life-nav-icon">{icon}</span>
         {label}
       </>
     );
     if (href) {
       return (
-        <Link to={href} onClick={() => { setActive(label); onMobileClose?.(); }} className={cls}>
+        <Link to={href} aria-current={ariaCurrent} onClick={() => { setActive(label); onMobileClose?.(); }} className={cls}>
           {content}
         </Link>
       );
     }
     return (
-      <button type="button" onClick={() => { setActive(label); onMobileClose?.(); }} className={cls}>
+      <button type="button" aria-current={ariaCurrent} onClick={() => { setActive(label); onMobileClose?.(); }} className={cls}>
         {content}
       </button>
     );
   };
 
   const sidebarContent = (
-    <aside className="w-56 h-full bg-white border-r border-[#e5e7eb] flex flex-col">
+    <aside className="w-56 h-full bg-white border-r border-[var(--life-neutral-100)] flex flex-col">
       {/* Logo */}
-      <div className="px-4 h-14 flex items-center justify-between border-b border-[#e5e7eb] shrink-0">
+      <div className="px-4 h-14 flex items-center justify-between border-b border-[var(--life-neutral-100)] shrink-0">
         <div className="flex items-center gap-2.5">
           <img
             src="/adapt-logo.jpeg"
@@ -150,7 +143,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
             height={32}
             className="rounded-lg shrink-0"
           />
-          <span className="font-semibold text-[#111827] text-sm tracking-tight">Adapt Studio</span>
+          <span className="font-semibold text-[var(--life-neutral-850)] text-sm tracking-tight">Adapt Studio</span>
         </div>
         {/* Close button — only visible inside mobile drawer */}
         {onMobileClose && (
@@ -158,7 +151,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
             type="button"
             onClick={onMobileClose}
             aria-label="Close navigation"
-            className="md:hidden p-1.5 rounded-lg text-[#6b7280] hover:bg-[#f3f4f6] transition-colors"
+            className="md:hidden p-1.5 rounded-lg text-[var(--life-neutral-600)] hover:bg-[var(--life-neutral-050)] transition-colors"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
@@ -175,11 +168,11 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       </nav>
 
       {/* Divider */}
-      <div className="mx-3 my-3 border-t border-[#e5e7eb]" />
+      <div className="mx-3 my-3 border-t border-[var(--life-neutral-100)]" />
 
       {/* Secondary nav */}
       <nav className="px-3 space-y-0.5 overflow-y-auto flex-1 pb-4">
-        {navSecondary.map((item) => (
+        {visibleSecondaryNav.map((item) => (
           <NavItem key={item.label} label={item.label} icon={item.icon} />
         ))}
       </nav>

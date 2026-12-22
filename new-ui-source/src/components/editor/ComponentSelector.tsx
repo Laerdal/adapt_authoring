@@ -1,38 +1,55 @@
 "use client";
 
-import type { ComponentType } from "@/components/course/CourseEditor";
-
-const AVAILABLE_COMPONENTS: { type: ComponentType; label: string; description: string }[] = [
-  { type: "Image", label: "Image", description: "Add images to your content" },
-  { type: "Video", label: "Video", description: "Embed videos from YouTube or Vimeo" },
-  { type: "Accordion", label: "Accordion", description: "Create expandable accordion sections" },
-  { type: "Text", label: "Text", description: "Add formatted text content" },
-  { type: "Quiz", label: "Quiz", description: "Add quiz questions and answers" },
-];
+import { useEffect, useState } from "react";
+import {
+  getAvailableComponents,
+  type ComponentTypeOption,
+} from "@/api/adaptAuthoring";
 
 interface ComponentSelectorProps {
-  onSelectComponent: (type: ComponentType) => void;
+  onSelectComponent: (type: ComponentTypeOption) => void;
   onClose: () => void;
-  maxComponentsReached: boolean;
 }
 
 export default function ComponentSelector({
   onSelectComponent,
   onClose,
-  maxComponentsReached,
 }: ComponentSelectorProps) {
+  const [components, setComponents] = useState<ComponentTypeOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const list = await getAvailableComponents();
+        if (!cancelled) setComponents(list);
+      } catch {
+        if (!cancelled) setError("Failed to load components.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
-    <div className="w-80 h-full bg-white border-l border-[#e5e7eb] flex flex-col shrink-0">
+    <div className="w-80 h-full bg-white border-l border-[var(--life-neutral-100)] flex flex-col shrink-0">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 h-12 border-b border-[#e5e7eb] shrink-0">
-        <span className="text-xs font-bold tracking-widest text-[#111827] uppercase">
+      <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--life-neutral-100)] shrink-0">
+        <span className="text-xs font-bold tracking-widest text-[var(--life-neutral-850)] uppercase">
           Add Component
         </span>
         <button
           type="button"
           aria-label="Close panel"
           onClick={onClose}
-          className="w-7 h-7 flex items-center justify-center rounded text-[#9ca3af] hover:text-[#374151] hover:bg-[#f3f4f6] transition-colors"
+          className="life-icon-btn life-icon-btn--xs"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -43,32 +60,27 @@ export default function ComponentSelector({
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto px-4 py-4">
-        {maxComponentsReached && (
-          <div className="mb-4 p-3 bg-[#fef3c7] border border-[#fcd34d] rounded-lg">
-            <p className="text-xs text-[#92400e]">Maximum 2 components per block reached</p>
+        {loading ? (
+          <div className="py-6 text-sm text-[var(--life-neutral-600)]">Loading components...</div>
+        ) : error ? (
+          <div className="py-6 text-sm text-[var(--life-critical-600)]">{error}</div>
+        ) : (
+          <div className="space-y-2">
+            {components.map((comp) => (
+              <button
+                key={comp._id}
+                onClick={() => {
+                  onSelectComponent(comp);
+                  onClose();
+                }}
+                className="w-full text-left px-4 py-3 rounded-lg border-2 transition-all border-[var(--life-neutral-200)] hover:border-[var(--life-primary-500)] hover:bg-[#f0f8ff] cursor-pointer"
+              >
+                <p className="font-medium text-sm">{comp.displayName}</p>
+                <p className="text-xs text-[var(--life-neutral-600)] mt-1">{comp.description || comp.component}</p>
+              </button>
+            ))}
           </div>
         )}
-
-        <div className="space-y-2">
-          {AVAILABLE_COMPONENTS.map((comp) => (
-            <button
-              key={comp.type}
-              onClick={() => {
-                onSelectComponent(comp.type);
-                onClose();
-              }}
-              disabled={maxComponentsReached}
-              className={`w-full text-left px-4 py-3 rounded-lg border-2 transition-all ${
-                maxComponentsReached
-                  ? "border-[#e5e7eb] bg-[#f9fafb] text-[#9ca3af] cursor-not-allowed"
-                  : "border-[#d1d5db] hover:border-[#2d6fa8] hover:bg-[#f0f8ff] cursor-pointer"
-              }`}
-            >
-              <p className="font-medium text-sm">{comp.label}</p>
-              <p className="text-xs text-[#6b7280] mt-1">{comp.description}</p>
-            </button>
-          ))}
-        </div>
       </div>
     </div>
   );

@@ -1,402 +1,678 @@
-import { useSearchParams, useNavigate } from "react-router-dom";
-import { Link } from "react-router-dom";
+import { useSearchParams, useNavigate, useParams } from "react-router-dom";
 import { Suspense, useEffect, useState, useRef, useCallback } from "react";
+import { useAuth, isSuperAdmin } from "../context/AuthContext";
 import AiAssistant from "../components/common/AiAssistant";
-import CourseStructureMap from "../components/course/CourseStructureMap";
-import type { CourseStructureState } from "../components/course/CourseStructureMap";
+import CourseStructureMapView from "../components/course/CourseStructureMapView";
 import CourseStructureTree from "../components/course/CourseStructureTree";
-import { getCourseBootstrapData } from "../api/adaptAuthoring";
+import AddComponentDrawer from "../components/course/AddComponentDrawer";
+import { StoryboardWorkspace } from "../components/storyboard";
+import CommonCourseTopBarRow from "../components/course/CommonCourseTopBarRow";
+import { Lightbulb } from "lucide-react";
+import { getCourseBootstrapData, publishCoursePackage } from "../api/adaptAuthoring";
+import { useCourseStructure } from "../hooks/useCourseStructure";
+import { STRUCTURE_LABELS } from "../types/structure";
+import { BasicRichTextEditor, GuideDialog, type GuidePanel, type GuideSection } from "../components/common";
+import { CourseOverviewPage } from "./setup/courseOverviewPage";
+import { SaveChangesButton } from "./setup/SaveChangesButton";
+import { SaveStatusToast } from "./setup/SaveStatusToast";
+import SelectThemePage from "./setup/themePage";
+import { calcDesktopSizes } from "./setup/customThemeTypography";
+import { MenuPage } from "./setup/menuPage";
+import { NavigationPage } from "./setup/navigationPage";
+import { AccessibilityPage } from "./setup/accessibilityPage";
+import { TechnicalSettingPage } from "./setup/technicalSettingPage";
+import { TrackingAnalyticsPage } from "./setup/trackingAnalyticsPage";
+import { LearnerExperiencePanel } from "./setup/learnerExperiencePage";
+import { TranslationPage } from "./setup/translationPage";
+import { UnsavedChangesModal } from "./setup/unsavedChangesModal";
+import { useUnsavedChangesNavigationGuard } from "./setup/useUnsavedChangesNavigationGuard";
+import { CompletionProgressPage } from "./setup/completionProgressPage";
+import { CdnDeploymentPage } from "./setup/cdnDeploymentPage";
+import ExportMenu, { ExportStatusPopup } from "../components/importExport/Export";
+import ExportPdfPage from "../components/importExport/ExportPdfPage";
+import { runExportSourceAction } from "../helpers/importExportHelper";
+import { PreflightValidatorPage } from "./setup/preflightValidatorPage";
+import PublishMenuButton from "../components/publish/PublishMenuButton";
+import PublishCourseDialog, { type PublishCoursePhase } from "../components/publish/PublishCourseDialog";
+import ExportDialog from "../components/common/ExportDialog";
+import ErrorDialog from "../components/common/ErrorDialog";
+import { AssetManagementWorkspace } from "./AssetManagementPage";
+import { PageTransitionBoundary, usePageTransition } from "../context/PageTransitionContext";
+import { usePageLoader } from "../hooks";
+import type { AssetPickerRequest, AssetPickerResult } from "../types/assetPicker";
 
-/* ── Nav items ── */
+const ICON_BASE = "/new/assets/icons";
+
+const COURSE_SETUP_GUIDE_PANELS: GuidePanel[] = [
+  {
+    title: "Left panel: Settings navigation",
+    description: "Browse meaningful settings groups for course setup, design, learning flow, insights, advanced configuration, and publishing actions.",
+  },
+  {
+    title: "Middle panel: Configuration workspace",
+    description: "Edit the selected area's fields, expandable sections, toggles, selection cards, or guided workflows.",
+  },
+  {
+    title: "Preview and supporting guidance",
+    description: "Where available, use live previews to check the learner experience. Tips within each area provide context for advanced options.",
+  },
+];
+
+const COURSE_SETUP_GUIDE_SECTIONS: GuideSection[] = [
+  {
+    title: "A useful working flow",
+    description: "Start with course fundamentals, define the learner experience, then configure advanced and publishing settings.",
+    items: [
+      "Complete Course Overview: title, description, metadata, language, and preview image.",
+      "Use Course Structure to organize the initial hierarchy.",
+      "Configure Theme and Menu for visual identity and navigation.",
+      "Set up Navigation, Completion & Progress, and Learner Experience.",
+      "Configure Tracking & Analytics for the delivery environment.",
+      "Review Accessibility and use Technical Settings for advanced configuration.",
+      "Configure CDN Deployment or Translation when ready for distribution or localization.",
+      "Preview and validate the learner experience before publishing.",
+    ],
+  },
+  {
+    title: "Course Overview",
+    description: "Define the course identity and essential information.",
+    items: [
+      "Add the course title, subtitle, and description.",
+      "Provide course metadata and learner instructions.",
+      "Add a preview image and relevant tags.",
+      "Select the default course language.",
+    ],
+  },
+  {
+    title: "Course Structure",
+    description: "Build and organize the learning journey.",
+    items: [
+      "Create and organize Modules, Topics, Sections, Content Groups, and Components.",
+      "Reorder items to improve sequence and learning flow.",
+      "Open Storyboard when the initial structure is ready for content planning and review.",
+      "Select a Topic to continue detailed authoring in Page Editor.",
+    ],
+  },
+  {
+    title: "Theme",
+    description: "Configure the overall visual appearance of the course.",
+    items: [
+      "Choose an available theme.",
+      "Configure colors, fonts, and text styles.",
+      "Adjust course-level and component-level presentation.",
+      "Save frequently used configurations as presets.",
+      "Use the live preview to review changes as you work.",
+    ],
+  },
+  {
+    title: "Menu",
+    description: "Define how learners access and navigate the course.",
+    items: [
+      "Select an appropriate menu style.",
+      "Add a menu logo, header image, or background image where required.",
+      "Configure text alignment and menu behavior.",
+      "Decide whether learners should see submenu pages.",
+      "Provide clear messaging for locked or unavailable content.",
+      "Review the result in the live menu preview.",
+    ],
+  },
+  {
+    title: "Navigation",
+    description: "Define how learners enter and move through the course.",
+    items: [
+      "Choose the page learners see when opening the course.",
+      "Configure start items and routing behavior.",
+      "Control access to the course menu and configure menu locking for guided sequences.",
+      "Set up top-bar logos, primary navigation labels, and footer navigation.",
+    ],
+  },
+  {
+    title: "Completion & Progress",
+    description: "Define how learner progress is tracked and displayed.",
+    items: [
+      "Configure course completion criteria and feedback.",
+      "Set resume and bookmarking behavior.",
+      "Choose how progress is shown.",
+      "Provide an estimated course duration.",
+      "Review settings that can be overridden at Topic level.",
+    ],
+  },
+  {
+    title: "Learner Experience",
+    description: "Manage additional tools available to learners. Enable only features that support the course objective and learner journey.",
+    items: [
+      "Learning Resources",
+      "Learner Notes",
+      "Learner Search",
+      "Ask AI Tutor",
+      "Laerdal Course Feedback",
+    ],
+  },
+  {
+    title: "Tracking & Analytics",
+    description: "Configure reporting and usage insights.",
+    items: [
+      "Choose the tracking standard used to report learner progress to the LMS.",
+      "Configure the required analytics integration.",
+      "Enable tracking and analytics according to delivery requirements.",
+      "Validate the configured options in the intended destination before release.",
+    ],
+  },
+  {
+    title: "Accessibility",
+    description: "Configure course-wide accessibility behavior.",
+    items: [
+      "Enable available accessibility features.",
+      "Review ARIA heading levels and labels.",
+      "Configure accessibility options for Components, Extensions, Drawer, Navigation, and Menu.",
+      "Validate keyboard navigation, focus order, heading structure, and labels in the completed course.",
+    ],
+  },
+  {
+    title: "Technical Settings",
+    description: "These options are intended for developers and advanced users. Use custom styling with caution; framework or component updates can affect selectors and underlying structures.",
+    items: [
+      "Configure responsive screen-size breakpoints.",
+      "Review assistive and embedded experience options.",
+      "Configure runtime behavior where required.",
+      "Add custom CSS or LESS for course-specific styling.",
+      "Export a copy of configured custom styling for reference or backup.",
+    ],
+  },
+  {
+    title: "CDN Deployment",
+    description: "Publish and manage deployed course versions.",
+    items: [
+      "Enable the CDN configuration.",
+      "Enter course-specific project and course identifiers.",
+      "Choose whether to include source code.",
+      "Trigger a CDN build to publish a new version.",
+      "Review previous deployment links where available.",
+      "Set an appropriate expiry date before sharing a course link.",
+    ],
+  },
+  {
+    title: "Translation",
+    description: "Prepare course content for additional languages.",
+    items: [
+      "Select the source language and load the available course strings.",
+      "Preview the strings and review counts for strings and characters.",
+      "Include Global Strings, Course Strings, or both.",
+      "Select a translation method.",
+      "Review and confirm translated content.",
+      "Check for missing translations and validate them in the learner experience.",
+    ],
+  },
+  {
+    title: "Recommendations",
+    items: [
+      "Use Course Settings for overall defaults and expected course behavior; not every detailed decision is needed at this stage.",
+      "Some course-level settings can be overridden at Topic or content level in Page Editor.",
+      "Configure content-, layout-, or learning-context-specific settings directly in Page Editor.",
+      "Set defaults here when behavior should apply consistently across the course.",
+      "Use Page Editor when a decision depends on a specific Topic, Section, Content Group, Component, or interaction.",
+      "Avoid changing a course-wide default to solve an issue limited to one area.",
+      "Preview affected content after applying an override.",
+      "Keep completion, navigation, progress, and tracking decisions aligned across levels.",
+    ],
+  },
+  {
+    title: "Best practices",
+    items: [
+      "Complete essential course-level settings before detailed authoring.",
+      "Use clear, learner-focused course titles and descriptions.",
+      "Keep structure, menu, and navigation consistent.",
+      "Use Theme and Menu previews to validate visual and navigation decisions.",
+      "Test the experience for new and returning learners.",
+      "Review Topic-level overrides to avoid inconsistent behavior.",
+      "Treat Accessibility as part of course design, not just a final publishing check.",
+      "Reserve Technical Settings for needs that standard configuration cannot address.",
+      "Verify links, resources, tracking, completion behavior, and translations in the delivery environment.",
+      "Preview the complete course on representative screen sizes before publishing.",
+    ],
+  },
+];
+
+function SidebarMaskIcon({ file, className }: { file: string; className?: string }) {
+  const iconPath = `${ICON_BASE}/${file}`;
+  return (
+    <span
+      aria-hidden="true"
+      className={className ?? "block w-[18px] h-[18px] bg-current"}
+      style={{
+        WebkitMaskImage: `url(${iconPath})`,
+        maskImage: `url(${iconPath})`,
+        WebkitMaskRepeat: "no-repeat",
+        maskRepeat: "no-repeat",
+        WebkitMaskPosition: "center",
+        maskPosition: "center",
+        WebkitMaskSize: "contain",
+        maskSize: "contain",
+      }}
+    />
+  );
+}
+
+/* -- Nav items -- */
 const NAV_ITEMS = [
   {
-    id: "heading-views",
-    label: "Views",
+    id: "heading-course-setup",
+    label: "Course Setup",
     heading: true,
     icon: null,
   },
   {
     id: "overview",
     label: "Course Overview",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-      </svg>
+      <SidebarMaskIcon file="overview-icon.svg" />
     ),
   },
   {
     id: "structure",
     label: "Course Structure",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <polygon points="12 2 2 7 12 12 22 7 12 2" />
-        <polyline points="2 17 12 22 22 17" />
-        <polyline points="2 12 12 17 22 12" />
-      </svg>
+      <SidebarMaskIcon file="structure-icon.svg" />
     ),
+  },
+  {
+    id: "heading-design",
+    label: "Design & Appearance",
+    heading: true,
+    icon: null,
   },
   {
     id: "theme",
     label: "Theme",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-        <line x1="9" y1="9" x2="9.01" y2="9" />
-        <line x1="15" y1="9" x2="15.01" y2="9" />
-      </svg>
+      <SidebarMaskIcon file="theme-icon.svg" />
     ),
   },
   {
     id: "menu",
     label: "Menu",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="3" y1="6" x2="21" y2="6" />
-        <line x1="3" y1="12" x2="21" y2="12" />
-        <line x1="3" y1="18" x2="21" y2="18" />
-      </svg>
+      <SidebarMaskIcon file="menu-icon.svg" />
     ),
+  },
+  {
+    id: "heading-learning-flow",
+    label: "Learning Flow",
+    heading: true,
+    icon: null,
   },
   {
     id: "navigation",
     label: "Navigation",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-      </svg>
-    ),
-  },
-  {
-    id: "accessibility",
-    label: "Accessibility",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <path d="M12 8v4l3 3" />
-      </svg>
-    ),
-  },
-  {
-    id: "tracking",
-    label: "Tracking & Analytics",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="18" y1="20" x2="18" y2="10" />
-        <line x1="12" y1="20" x2="12" y2="4" />
-        <line x1="6" y1="20" x2="6" y2="14" />
-      </svg>
+      <SidebarMaskIcon file="navigation-icon.svg" />
     ),
   },
   {
     id: "completion",
     label: "Completion & Progress",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-        <polyline points="22 4 12 14.01 9 11.01" />
-      </svg>
+      <SidebarMaskIcon file="completion-icon.svg" />
     ),
   },
   {
     id: "learner-experience",
     label: "Learner Experience",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" />
-        <path d="M12 6v6l4 2.5" />
-      </svg>
+      <SidebarMaskIcon file="learner-icon.svg" />
+    ),
+  },
+  {
+    id: "heading-insights",
+    label: "Insights",
+    heading: true,
+    icon: null,
+  },
+  {
+    id: "tracking",
+    label: "Tracking & Analytics",
+    guarded: true,
+    icon: (
+      <SidebarMaskIcon file="tracking-icon.svg" />
+    ),
+  },
+  {
+    id: "heading-advanced",
+    label: "Advanced",
+    heading: true,
+    icon: null,
+  },
+  {
+    id: "accessibility",
+    label: "Accessibility",
+    guarded: true,
+    icon: (
+      <SidebarMaskIcon file="preview-icon.svg" />
     ),
   },
   {
     id: "technical-settings",
     label: "Technical Settings",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="1" />
-        <path d="M12 1v6m0 6v6" />
-        <path d="M4.22 4.22l4.24 4.24m2.96 3.08l4.24 4.24M1 12h6m6 0h6" />
-        <path d="M4.22 19.78l4.24-4.24m2.96-3.08l4.24-4.24M19.78 4.22l-4.24 4.24m-2.96 3.08l-4.24 4.24" />
-      </svg>
+      <SidebarMaskIcon file="setting-icon.svg" />
     ),
   },
   {
     id: "heading-action",
-    label: "Action",
+    label: "Actions",
     heading: true,
     icon: null,
   },
   {
     id: "cdn-deployment",
     label: "CDN Deployment",
+    guarded: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-        <line x1="2" y1="20" x2="22" y2="20" />
-        <line x1="6" y1="17" x2="6" y2="20" />
-        <line x1="18" y1="17" x2="18" y2="20" />
-      </svg>
-    ),
-  },
-  {
-    id: "storyboarding",
-    label: "Storyboarding",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="2" width="6" height="6" /><rect x="10" y="2" width="6" height="6" />
-        <rect x="18" y="2" width="4" height="6" /><rect x="2" y="10" width="6" height="6" />
-        <rect x="10" y="10" width="6" height="6" /><rect x="18" y="10" width="4" height="6" />
-      </svg>
-    ),
-  },
-  {
-    id: "preflight-validator",
-    label: "Preflight Validator",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-        <polyline points="22 4 12 14.01 9 11.01" />
-      </svg>
+      <SidebarMaskIcon file="cdn-icon.svg" />
     ),
   },
   {
     id: "translation",
     label: "Translation",
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" />
-        <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-      </svg>
+      <SidebarMaskIcon file="translation-icon.svg" />
     ),
   },
 ];
+type NavLeafItem = Extract<(typeof NAV_ITEMS)[number], { heading?: false }>;
 
-/* ── Course Overview panel ── */
-function CourseOverviewPanel({ title, description }: { title: string; description: string }) {
-  const [editing, setEditing] = useState(false);
-  const [formTitle, setFormTitle] = useState(title);
-  const [formSubTitle, setFormSubTitle] = useState("");
-  const [formDesc, setFormDesc] = useState(description);
-  const [formInstructions, setFormInstructions] = useState("");
-  const [formTags, setFormTags] = useState("");
-  const [formCollaborators, setFormCollaborators] = useState("");
-
-  const fieldClass = "w-full px-3 py-2.5 text-sm rounded-lg border border-[#e5e7eb] bg-[#f3f4f6] text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent focus:bg-white transition-colors";
-  const readonlyClass = "w-full px-3 py-2.5 text-sm rounded-lg bg-[#f3f4f6] text-[#6b7280]";
-
-  return (
-    <div className="max-w-2xl w-full">
-      <div className="flex items-start justify-between mb-1">
-        <div>
-          <h2 className="text-xl font-bold text-[#111827]">Course Overview</h2>
-          <p className="text-sm text-[#6b7280] mt-0.5">Review and edit the core details for your course.</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setEditing((e) => !e)}
-          className="px-4 py-2 text-sm font-semibold text-white bg-[#2d6fa8] hover:bg-[#245c8f] rounded-lg transition-colors shrink-0"
-        >
-          {editing ? "Done" : "Edit"}
-        </button>
-      </div>
-
-      <div className="mt-6 flex flex-col gap-5">
-        {/* Course Title */}
-        <div>
-          <label className="block text-sm font-semibold text-[#111827] mb-1.5">
-            Course Title <span className="text-[#ef4444]">*</span>
-          </label>
-          {editing ? (
-            <input type="text" value={formTitle} onChange={(e) => setFormTitle(e.target.value)} placeholder="Enter course title" className={fieldClass} />
-          ) : (
-            <div className={readonlyClass}>{formTitle || <span className="text-[#9ca3af]">No title set</span>}</div>
-          )}
-        </div>
-
-        {/* Course Sub-Title */}
-        <div>
-          <label className="block text-sm font-semibold text-[#111827] mb-1.5">Course Sub-Title</label>
-          {editing ? (
-            <input type="text" value={formSubTitle} onChange={(e) => setFormSubTitle(e.target.value)} placeholder="No sub-title set" className={fieldClass} />
-          ) : (
-            <div className={readonlyClass}><span className="text-[#9ca3af]">{formSubTitle || "No sub-title set"}</span></div>
-          )}
-        </div>
-
-        {/* Course Description */}
-        <div>
-          <label className="block text-sm font-semibold text-[#111827] mb-1.5">Course Description</label>
-          {editing ? (
-            <textarea value={formDesc} onChange={(e) => setFormDesc(e.target.value)} rows={3} placeholder="No description set" className={`${fieldClass} resize-none`} />
-          ) : (
-            <div className={readonlyClass}><span className="text-[#9ca3af]">{formDesc || "No description set"}</span></div>
-          )}
-        </div>
-
-        {/* Instructions */}
-        <div>
-          <label className="block text-sm font-semibold text-[#111827] mb-1.5">Instructions</label>
-          {editing ? (
-            <textarea value={formInstructions} onChange={(e) => setFormInstructions(e.target.value)} rows={2} placeholder="No instructions set" className={`${fieldClass} resize-none`} />
-          ) : (
-            <div className={readonlyClass}><span className="text-[#9ca3af]">{formInstructions || "No instructions set"}</span></div>
-          )}
-        </div>
-
-        {/* Course Image */}
-        <div>
-          <label className="block text-sm font-semibold text-[#111827] mb-1.5">Course Image</label>
-          <div className="w-full h-32 rounded-lg bg-[#f3f4f6] border border-[#e5e7eb] flex items-center justify-center text-sm text-[#9ca3af]">
-            {editing ? (
-              <label className="cursor-pointer flex flex-col items-center gap-2 text-[#6b7280] hover:text-[#2d6fa8] transition-colors">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" />
-                  <polyline points="21 15 16 10 5 21" />
-                </svg>
-                <span className="text-xs">Click to upload image</span>
-                <input type="file" accept="image/*" className="hidden" title="Upload course image" aria-label="Upload course image" />
-              </label>
-            ) : (
-              "No image uploaded"
-            )}
-          </div>
-        </div>
-
-        {/* Tags */}
-        <div>
-          <label className="block text-sm font-semibold text-[#111827] mb-1.5">Tags</label>
-          {editing ? (
-            <input type="text" value={formTags} onChange={(e) => setFormTags(e.target.value)} placeholder="Add tags, separated by commas" className={fieldClass} />
-          ) : (
-            <div className={readonlyClass}><span className="text-[#9ca3af]">{formTags || "No tags added"}</span></div>
-          )}
-        </div>
-
-        <div className="border-t border-[#e5e7eb] pt-5">
-          <div className="mb-1">
-            <p className="text-sm font-semibold text-[#111827]">Collaboration — Shared With</p>
-            <p className="text-xs text-[#6b7280] mt-0.5">Collaborators who have access to this course</p>
-          </div>
-          <div className="mt-3">
-            {editing ? (
-              <input type="text" value={formCollaborators} onChange={(e) => setFormCollaborators(e.target.value)} placeholder="Add collaborator email addresses" className={fieldClass} />
-            ) : (
-              <div className={readonlyClass}><span className="text-[#9ca3af]">{formCollaborators || "No collaborators added"}</span></div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+function isNavLeafItem(item: (typeof NAV_ITEMS)[number]): item is NavLeafItem {
+  return item.heading !== true;
 }
 
-/* ── Course Structure panel ── */
-function CourseStructurePanel() {
-  const [viewMode, setViewMode] = useState<"tree" | "map">("tree");
+const NAV_GROUPS = NAV_ITEMS.reduce<{ id: string; label: string; items: NavLeafItem[] }[]>((groups, item) => {
+  if (!isNavLeafItem(item)) {
+    groups.push({ id: item.id, label: item.label, items: [] });
+    return groups;
+  }
+  if (groups.length === 0) {
+    groups.push({ id: "heading-main", label: "Main", items: [] });
+  }
+  groups[groups.length - 1].items.push(item);
+  return groups;
+}, []);
 
-  const [structureState, setStructureState] = useState<CourseStructureState>({
-    courseTitle: 'Course',
-    modules: [
-      {
-        id: 'module-1',
-        title: 'Module 1: Introduction',
-        description: '',
-        colorIndex: 0,
-        topics: [
-          {
-            id: 'topic-1',
-            title: 'Topic 1.1: Basics',
-            description: '',
-            sections: [
-              {
-                id: 'section-1',
-                title: 'Welcome (Article)',
-                description: '',
-                blocks: [
-                  { id: 'block-1', title: 'Block: Title', description: '' },
-                  { id: 'block-2', title: 'Block: Content', description: '' },
-                ],
-              },
-            ],
-          },
-          { id: 'topic-2', title: 'Topic 1.2: Advanced', description: '', sections: [] },
-        ],
-      },
-      {
-        id: 'module-2',
-        title: 'Module 2: Deep Dive',
-        description: '',
-        colorIndex: 1,
-        topics: [
-          { id: 'topic-3', title: 'Topic 2.1: Details', description: '', sections: [] },
-        ],
-      },
-    ],
-  });
+// Navigation guard source of truth:
+// To guard a page in future (unsaved-changes interception), add `guarded: true`
+// on that page item in NAV_ITEMS. It will automatically be included here.
+const GUARDED_NAV_IDS = new Set([
+  ...NAV_ITEMS.filter((item) => item.heading !== true && item.guarded).map((item) => item.id),
+  "export-pdf",
+]);
+
+const DEFERRED_NAV_ACTION = "__deferred_nav_action__";
+type SetupAssetPickerRequest = AssetPickerRequest;
+
+/* -- Course Structure panel -- */
+function CourseStructurePanel({
+  courseId,
+  courseTitle,
+  onOpenEditor,
+  onOpenStoryboard,
+  onOpenCourseEditor,
+  onNavigationRequest,
+  pendingNavigation,
+  onPendingNavigationHandled,
+}: {
+  courseId: string;
+  courseTitle: string;
+  onOpenEditor: (topicId: string) => void;
+  onOpenStoryboard: () => void;
+  onOpenCourseEditor: () => void;
+  onNavigationRequest?: (nav: string) => void;
+  pendingNavigation?: string | null;
+  onPendingNavigationHandled?: () => void;
+}) {
+  const [viewMode, setViewMode] = useState<"tree" | "map">("tree");
+  // Content-group id whose Add Component drawer is open (null = closed).
+  const [addComponentBlockId, setAddComponentBlockId] = useState<string | null>(null);
+  const [hintDismissed, setHintDismissed] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const {
+    state,
+    loading,
+    dirty,
+    saving,
+    error,
+    save,
+    discard,
+    addModule,
+    addSubModule,
+    addTopic,
+    addSection,
+    addContentGroup,
+    addComponent,
+    rename,
+    remove,
+    moveNode,
+  } = useCourseStructure(courseId, courseTitle);
+  const [dismissedStructureError, setDismissedStructureError] = useState<Error | null>(null);
+
+  usePageLoader(loading);
+
+  // Edits are staged locally and saved only on demand — confirm before leaving
+  // with unsaved changes (mirrors Technical Settings / Navigation).
+  const { showConfirmModal, consumePendingNavigation, clearPendingNavigation } =
+    useUnsavedChangesNavigationGuard({
+      hasChanges: dirty,
+      pendingNavigation,
+      onPendingNavigationHandled,
+      onNavigate: onNavigationRequest,
+    });
+
+  async function handleConfirmSave() {
+    const ok = await handleSave();
+    if (!ok) return; // save failed — stay put, show the error
+    const target = consumePendingNavigation();
+    if (target) onNavigationRequest?.(target);
+  }
+  async function handleSave() {
+    const ok = await save();
+    if (ok) setSaveSuccess(true);
+    return ok;
+  }
+  function handleConfirmDiscard() {
+    discard();
+    const target = consumePendingNavigation();
+    if (target) onNavigationRequest?.(target);
+  }
 
   return (
-    <div className="max-w-5xl w-full">
-      <div className="flex items-start justify-between mb-6">
+    <div className="flex flex-col h-full w-full bg-[var(--life-neutral-020)]">
+      <SaveStatusToast toast={saveSuccess ? { type: "success", message: "Changes saved successfully" } : null} onDismiss={() => setSaveSuccess(false)} />
+      <div className="shrink-0 px-6 py-5 bg-white border-b border-[var(--life-neutral-100)] flex items-start gap-4">
         <div>
-          <h2 className="text-xl font-bold text-[#111827]">Course Structure</h2>
-          <p className="text-sm text-[#6b7280] mt-0.5">Organize your course content with modules, topics, sections, and components.</p>
+          <h2 className="text-xl font-bold text-[var(--life-neutral-850)]">Course Structure</h2>
+          <p className="text-sm text-[var(--life-neutral-600)] mt-0.5">Create and organize the learning journey using the tree view. Click any field to edit content directly.</p>
         </div>
 
-        {/* View mode toggle */}
-        <div className="flex items-center border border-[#e5e7eb] rounded-lg overflow-hidden shrink-0">
+        <div className="ml-auto flex items-center gap-3 shrink-0">
+          <SaveChangesButton dirty={dirty} saving={saving} disabled={!courseId} onClick={() => void handleSave()} portalTargetId="setup-save-button-slot" />
+
+          {/* View mode toggle */}
+          <div role="group" aria-label="Course structure view" className="life-tabs shrink-0">
           <button
             type="button"
+            aria-pressed={viewMode === "tree"}
             onClick={() => setViewMode("tree")}
-            className={`flex items-center gap-1.5 px-3 py-2 text-sm transition-colors ${
-              viewMode === "tree"
-                ? "bg-[#2d6fa8] text-white font-medium"
-                : "bg-white text-[#6b7280] hover:text-[#111827]"
-            }`}
+            className="life-tab gap-1.5"
             title="Tree view"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="8" y1="6" x2="8" y2="18" /><path d="M8 10h4M8 14h4" /><path d="M12 6v12" />
+            {/* Tree toggle glyph - from public/assets/icons/Icon-tree.svg (currentColor so it tints per state) */}
+            <svg width="14" height="14" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.08333" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3.25 1.625V8.125" />
+              <path d="M9.75 4.875C10.6475 4.875 11.375 4.14746 11.375 3.25C11.375 2.35254 10.6475 1.625 9.75 1.625C8.85254 1.625 8.125 2.35254 8.125 3.25C8.125 4.14746 8.85254 4.875 9.75 4.875Z" />
+              <path d="M3.25 11.375C4.14746 11.375 4.875 10.6475 4.875 9.75C4.875 8.85254 4.14746 8.125 3.25 8.125C2.35254 8.125 1.625 8.85254 1.625 9.75C1.625 10.6475 2.35254 11.375 3.25 11.375Z" />
+              <path d="M9.75 4.875C9.75 6.16793 9.23639 7.40791 8.32215 8.32215C7.40791 9.23639 6.16793 9.75 4.875 9.75" />
             </svg>
             Tree
           </button>
           <button
             type="button"
+            aria-pressed={viewMode === "map"}
             onClick={() => setViewMode("map")}
-            className={`flex items-center gap-1.5 px-3 py-2 text-sm border-l border-[#e5e7eb] transition-colors ${
-              viewMode === "map"
-                ? "bg-[#2d6fa8] text-white font-medium"
-                : "bg-white text-[#6b7280] hover:text-[#111827]"
-            }`}
+            className="life-tab gap-1.5"
             title="Course map view"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" />
-              <rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" />
+            {/* Map toggle glyph - from public/assets/icons/Icon-map.svg (currentColor so it tints per state) */}
+            <svg width="14" height="14" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.08333" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="1.625" y="1.625" width="3.79167" height="3.79167" rx="0.541667" />
+              <rect x="7.5835" y="1.625" width="3.79167" height="3.79167" rx="0.541667" />
+              <rect x="7.5835" y="7.58398" width="3.79167" height="3.79167" rx="0.541667" />
+              <rect x="1.625" y="7.58398" width="3.79167" height="3.79167" rx="0.541667" />
             </svg>
             Map
           </button>
         </div>
       </div>
+      </div>
 
-      {viewMode === "tree" ? (
-        <CourseStructureTree state={structureState} onChange={setStructureState} />
+      <div className="flex-1 overflow-y-auto min-h-0">
+      <div className="max-w-5xl px-6 py-6">
+
+      {/* Rules banner (top) */}
+      <div className="mb-3 p-3.5 rounded-lg bg-[#f0faf8] border border-[#99e6de] text-sm text-[#0d7377]">
+        At least one topic is mandatory at the course level, and every module must contain at least one topic.
+      </div>
+
+      <ErrorDialog
+        open={!!error && dismissedStructureError !== error}
+        title="Error"
+        message={error?.message || ""}
+        onClose={() => setDismissedStructureError(error)}
+      />
+
+      {!courseId ? (
+        <div className="rounded-lg border border-[var(--life-critical-100)] bg-[var(--life-critical-050)] px-4 py-3 text-sm text-[var(--life-critical-600)]">
+          No course is associated with this setup flow, so the structure cannot be loaded.
+        </div>
+      ) : loading ? (
+        <div className="flex items-center gap-3 text-sm text-[var(--life-neutral-600)] py-12 justify-center">
+          <svg className="animate-spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" strokeLinecap="round" />
+          </svg>
+          Loading course structure...
+        </div>
       ) : (
-        <CourseStructureMap
-          initialState={structureState}
-          onChange={setStructureState}
+        <div className={saving ? "opacity-60 pointer-events-none transition-opacity" : "transition-opacity"}>
+          {viewMode === "tree" ? (
+            <CourseStructureTree
+              structure={state}
+              courseId={courseId}
+              labels={STRUCTURE_LABELS}
+              onAddModule={addModule}
+              onAddSubModule={addSubModule}
+              onAddTopic={addTopic}
+              onAddSection={addSection}
+              onAddContentGroup={addContentGroup}
+              onAddComponent={(blockId) => setAddComponentBlockId(blockId)}
+              onRename={rename}
+              onRemove={remove}
+              onMove={moveNode}
+              onOpenTopic={onOpenEditor}
+            />
+          ) : (
+            <CourseStructureMapView
+              structure={state}
+              labels={STRUCTURE_LABELS}
+              onOpenTopic={onOpenEditor}
+              onAddModule={addModule}
+              onAddSubModule={addSubModule}
+              onAddTopic={addTopic}
+              onAddSection={addSection}
+              onAddContentGroup={addContentGroup}
+              onAddComponent={(blockId) => setAddComponentBlockId(blockId)}
+              onRename={rename}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Hint (bottom, dismissible) - styled per design */}
+      {!hintDismissed && (
+        <div className="relative mt-5 rounded-xl border border-[#bfdbeb] bg-[#eaf4fb] p-4 pr-10">
+          <button
+            type="button"
+            onClick={() => setHintDismissed(true)}
+            aria-label="Dismiss"
+            className="absolute top-3 right-3 p-1 rounded text-[var(--life-neutral-400)] hover:text-[var(--life-neutral-700)] hover:bg-white/60 transition-colors"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+          <div className="flex items-start gap-3">
+            <svg className="shrink-0 mt-0.5 text-[var(--life-primary-500)]" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+            <div>
+              <p className="text-sm font-semibold text-[var(--life-neutral-850)]">Course structure created</p>
+              <p className="text-sm text-[#5b7c93] mt-1">
+                <strong>Storyboard</strong> — Plan ideas, content, and learning flow.
+                <span className="mt-1 block"><strong>Course Editor</strong> — Build pages, layouts, components, and interactions.</span>
+                <span className="mt-1 block">You can continue updating course settings such as themes, menus, navigation, and accessibility options from this page whenever needed.</span>
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onOpenStoryboard}
+                  className="life-btn life-btn--primary"
+                >
+                  Open Storyboard
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCourseEditor}
+                  className="life-btn life-btn--secondary"
+                >
+                  Open Course Editor
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {addComponentBlockId && (
+        <AddComponentDrawer
+          onClose={() => setAddComponentBlockId(null)}
+          onSelect={(componentType) => {
+            addComponent(addComponentBlockId, componentType);
+            setAddComponentBlockId(null);
+          }}
         />
       )}
 
-      <div className="mt-6 p-4 rounded-lg bg-[#f0faf8] border border-[#99e6de] text-sm text-[#0d7377]">
-        <p className="font-medium">Build your structure here to organize content before editing.</p>
+      <UnsavedChangesModal
+        isOpen={showConfirmModal}
+        isSaving={saving}
+        onDiscard={handleConfirmDiscard}
+        onSave={handleConfirmSave}
+        onClose={clearPendingNavigation}
+      />
+      </div>
       </div>
     </div>
   );
 }
 
-/* ── Theme panel helpers ── */
+/* -- Theme panel helpers -- */
 const THEMES = [
   {
     id: "life",
@@ -424,13 +700,13 @@ const FONT_OPTIONS = [
 ];
 
 const H1_SIZE_OPTIONS = [
-  { label: "H1 — 3.5rem", value: "3.5rem" },
-  { label: "H2 — 3rem",   value: "3rem" },
-  { label: "H3 — 2.5rem", value: "2.5rem" },
-  { label: "H4 — 2rem",   value: "2rem" },
-  { label: "H5 — 1.5rem", value: "1.5rem" },
-  { label: "H6 — —",      value: "h6" },
-  { label: "Paragraph — 1.125rem", value: "1.125rem" },
+  { label: "H1 - 3.5rem", value: "3.5rem" },
+  { label: "H2 - 3rem",   value: "3rem" },
+  { label: "H3 - 2.5rem", value: "2.5rem" },
+  { label: "H4 - 2rem",   value: "2rem" },
+  { label: "H5 - 1.5rem", value: "1.5rem" },
+  { label: "H6 - -",      value: "h6" },
+  { label: "Paragraph - 1.125rem", value: "1.125rem" },
 ];
 
 type CustomThemeValues = {
@@ -457,17 +733,32 @@ const DEFAULT_CUSTOM: CustomThemeValues = {
   pageTitleSize: "3.5rem",
 };
 
+function DesktopCalculatedValues({
+  sizes,
+}: {
+  sizes: Array<{ label: string; value: string }>;
+}) {
+  return (
+    <div className="mt-2 rounded-lg bg-[var(--life-primary-020)] border-l-4 border-[var(--life-primary-500)] px-4 py-3 text-xs text-[var(--life-neutral-700)] space-y-0.5">
+      <p className="font-semibold text-[var(--life-neutral-850)] mb-1">Calculated values for Desktop:</p>
+      {sizes.map((s) => (
+        <p key={s.label}><span className="font-semibold">{s.label}:</span> {s.value}</p>
+      ))}
+    </div>
+  );
+}
+
 /* colour swatch picker row */
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-[#374151] flex items-center gap-1">
+      <span className="text-xs font-medium text-[var(--life-neutral-700)] flex items-center gap-1">
         {label}
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
         </svg>
       </span>
-      <label className="w-11 h-11 rounded-lg border-2 border-[#e5e7eb] overflow-hidden cursor-pointer hover:border-[#2d6fa8] transition-colors block">
+      <label className="w-11 h-11 rounded-lg border-2 border-[var(--life-neutral-100)] overflow-hidden cursor-pointer hover:border-[var(--life-primary-500)] transition-colors block">
         <input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} title={label} className="w-full h-full opacity-0 absolute" />
         <span className="w-full h-full block rounded-md" style={{ backgroundColor: value }} />
       </label>
@@ -479,7 +770,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 function FontSelect({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-[#374151] flex items-center gap-1">
+      <span className="text-xs font-medium text-[var(--life-neutral-700)] flex items-center gap-1">
         {label}
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
@@ -491,13 +782,10 @@ function FontSelect({ label, value, onChange }: { label: string; value: string; 
           onChange={(e) => onChange(e.target.value)}
           aria-label={label}
           title={label}
-          className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2.5 text-sm text-[#111827] bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent pr-8"
+          className="life-field"
         >
           {FONT_OPTIONS.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
-        <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
       </div>
     </div>
   );
@@ -507,14 +795,14 @@ function FontSelect({ label, value, onChange }: { label: string; value: string; 
 function Accordion({ title, icon, children, defaultOpen = false }: { title: string; icon: React.ReactNode; children: React.ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="border border-[#e5e7eb] rounded-xl overflow-hidden">
+    <div className="border border-[var(--life-neutral-100)] rounded-xl overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-4 py-3.5 bg-white hover:bg-[#f9fafb] transition-colors"
+        className="w-full flex items-center justify-between px-4 py-3.5 bg-white hover:bg-[var(--life-neutral-020)] transition-colors"
       >
-        <div className="flex items-center gap-2.5 text-sm font-semibold text-[#111827]">
-          <span className="text-[#6b7280]">{icon}</span>
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-[var(--life-neutral-850)]">
+          <span className="text-[var(--life-neutral-600)]">{icon}</span>
           {title}
         </div>
         <svg
@@ -524,7 +812,7 @@ function Accordion({ title, icon, children, defaultOpen = false }: { title: stri
           <polyline points="6 9 12 15 18 9" />
         </svg>
       </button>
-      {open && <div className="px-4 pb-5 pt-1 border-t border-[#f3f4f6] bg-white">{children}</div>}
+      {open && <div className="px-[22px] py-[20px] border-t border-[var(--life-neutral-050)] bg-white">{children}</div>}
     </div>
   );
 }
@@ -538,18 +826,18 @@ function ThemePreview({ cfg }: { cfg: CustomThemeValues }) {
   return (
     <div className="flex flex-col h-full bg-[#f0f4f8]">
       {/* preview header */}
-      <div className="h-10 bg-white border-b border-[#e5e7eb] flex items-center justify-between px-4 shrink-0">
-        <span className="text-xs font-semibold text-[#111827] flex items-center gap-1.5">
+      <div className="h-10 bg-white border-b border-[var(--life-neutral-100)] flex items-center justify-between px-4 shrink-0">
+        <span className="text-xs font-semibold text-[var(--life-neutral-850)] flex items-center gap-1.5">
           <svg width="12" height="12" viewBox="0 0 24 24" fill={cfg.primaryColor} stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           Live Preview
         </span>
         <div className="flex items-center gap-1.5">
-          <button type="button" title="Toggle dark mode" aria-label="Toggle dark mode" className="p-1.5 rounded-lg border border-[#e5e7eb] hover:bg-[#f3f4f6] transition-colors">
+          <button type="button" title="Toggle dark mode" aria-label="Toggle dark mode" className="p-1.5 rounded-lg border border-[var(--life-neutral-100)] hover:bg-[var(--life-neutral-050)] transition-colors">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
             </svg>
           </button>
-          <button type="button" title="Expand preview" aria-label="Expand preview" className="p-1.5 rounded-lg border border-[#e5e7eb] hover:bg-[#f3f4f6] transition-colors">
+          <button type="button" title="Expand preview" aria-label="Expand preview" className="p-1.5 rounded-lg border border-[var(--life-neutral-100)] hover:bg-[var(--life-neutral-050)] transition-colors">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
             </svg>
@@ -559,12 +847,12 @@ function ThemePreview({ cfg }: { cfg: CustomThemeValues }) {
 
       {/* simulated course shell */}
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="bg-white rounded-xl border border-[#e5e7eb] overflow-hidden shadow-sm">
+        <div className="bg-white rounded-xl border border-[var(--life-neutral-100)] overflow-hidden shadow-sm">
           {/* progress bar */}
           <div className="h-1" style={{ backgroundColor: cfg.primaryColor }} />
 
           {/* course nav bar */}
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-[#f3f4f6]" style={{ backgroundColor: cfg.primaryColor }}>
+          <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--life-neutral-050)]" style={{ backgroundColor: cfg.primaryColor }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 19l-7-7 7-7"/>
             </svg>
@@ -579,14 +867,14 @@ function ThemePreview({ cfg }: { cfg: CustomThemeValues }) {
 
           <div className="p-4">
             {/* page title */}
-            <h1 className="font-bold mb-3" style={{ ...headingStyle, fontSize: h1Size }}>{cfg.pageTitleSize === "h6" ? "—" : "New Menu/Page Title"}</h1>
+            <h1 className="font-bold mb-3" style={{ ...headingStyle, fontSize: h1Size }}>{cfg.pageTitleSize === "h6" ? "-" : "New Menu/Page Title"}</h1>
 
             {/* article block */}
-            <div className="border border-[#e5e7eb] rounded-lg p-3 mb-3">
+            <div className="border border-[var(--life-neutral-100)] rounded-lg p-3 mb-3">
               <h2 className="font-semibold text-sm mb-1" style={headingStyle}>New Article Title</h2>
-              <div className="border border-[#e5e7eb] rounded-md p-3">
+              <div className="border border-[var(--life-neutral-100)] rounded-md p-3">
                 <h3 className="font-semibold text-xs mb-1" style={headingStyle}>New Block Title</h3>
-                <div className="border border-[#e5e7eb] rounded p-3">
+                <div className="border border-[var(--life-neutral-100)] rounded p-3">
                   <p className="font-semibold text-xs mb-1" style={headingStyle}>New Component Title</p>
                   <p className="text-xs mb-1" style={bodyStyle}>Body text</p>
                   <a href="#" className="text-xs underline block mb-1" style={{ color: cfg.linkFontColor, fontFamily: cfg.paragraphFont }}>This is a sample link</a>
@@ -595,7 +883,7 @@ function ThemePreview({ cfg }: { cfg: CustomThemeValues }) {
                   {/* MCQ */}
                   <div className="space-y-2 mb-3">
                     {["Correct", "Incorrect"].map((opt, i) => (
-                      <div key={opt} className="flex items-center gap-2 border border-[#e5e7eb] rounded-md px-3 py-2" style={{ backgroundColor: i === 0 ? cfg.secondaryColor + "22" : "" }}>
+                      <div key={opt} className="flex items-center gap-2 border border-[var(--life-neutral-100)] rounded-md px-3 py-2" style={{ backgroundColor: i === 0 ? cfg.secondaryColor + "22" : "" }}>
                         <div className="w-5 h-5 rounded flex items-center justify-center shrink-0" style={{ backgroundColor: cfg.secondaryColor }}>
                           {i === 0 && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
                         </div>
@@ -621,21 +909,18 @@ function ThemePreview({ cfg }: { cfg: CustomThemeValues }) {
   );
 }
 
-/* ── Global Theme accordion content ── */
+/* -- Global Theme accordion content -- */
 function GlobalThemeSection({ cfg, setCfg }: { cfg: CustomThemeValues; setCfg: (v: CustomThemeValues) => void }) {
   const set = <K extends keyof CustomThemeValues>(k: K, v: CustomThemeValues[K]) => setCfg({ ...cfg, [k]: v });
 
   const calcSizes = () => {
     const base = cfg.pageTitleSize === "h6" ? null : parseFloat(cfg.pageTitleSize);
     if (!base) return null;
-    return [
-      { label: "H1 (Page Title)", size: base, px: Math.round(base * 16) },
-      { label: "H2", size: +(base - 0.5).toFixed(1), px: Math.round((base - 0.5) * 16) },
-      { label: "H3", size: +(base - 1).toFixed(1), px: Math.round((base - 1) * 16) },
-      { label: "H4", size: +(base - 1.5).toFixed(1), px: Math.round((base - 1.5) * 16) },
-      { label: "H5", size: +(base - 2).toFixed(1), px: Math.round((base - 2) * 16) },
-      { label: "Paragraph", size: 1.125, px: 18 },
-    ];
+
+    return calcDesktopSizes(base).map(({ label, size, px }) => ({
+      label,
+      value: `${size}rem (${px}px)`,
+    }));
   };
 
   const sizes = calcSizes();
@@ -663,12 +948,12 @@ function GlobalThemeSection({ cfg, setCfg }: { cfg: CustomThemeValues; setCfg: (
       </div>
       {/* page title size */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-[#374151] flex items-center gap-1">
+        <span className="text-xs font-medium text-[var(--life-neutral-700)] flex items-center gap-1">
           Page Title Size (H1)
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
           </svg>
-          <button type="button" onClick={() => set("pageTitleSize", DEFAULT_CUSTOM.pageTitleSize)} title="Reset" className="ml-1 text-[#9ca3af] hover:text-[#6b7280]">
+          <button type="button" onClick={() => set("pageTitleSize", DEFAULT_CUSTOM.pageTitleSize)} title="Reset" className="ml-1 text-[var(--life-neutral-400)] hover:text-[var(--life-neutral-600)]">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
             </svg>
@@ -680,28 +965,18 @@ function GlobalThemeSection({ cfg, setCfg }: { cfg: CustomThemeValues; setCfg: (
             onChange={(e) => set("pageTitleSize", e.target.value)}
             aria-label="Page Title Size (H1)"
             title="Page Title Size (H1)"
-            className="w-full border-2 border-[#2d6fa8] rounded-lg px-3 py-2.5 text-sm text-[#111827] bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] pr-8"
+            className="life-field"
           >
             {H1_SIZE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
-          <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="6 9 12 15 18 9"/>
-          </svg>
         </div>
-        {sizes && (
-          <div className="mt-2 rounded-lg bg-[#f0f7ff] border-l-4 border-[#2d6fa8] px-4 py-3 text-xs text-[#374151] space-y-0.5">
-            <p className="font-semibold text-[#111827] mb-1">Calculated values for Desktop:</p>
-            {sizes.map((s) => (
-              <p key={s.label}><span className="font-semibold">{s.label}:</span> {s.size}rem ({s.px}px)</p>
-            ))}
-          </div>
-        )}
+        {sizes && <DesktopCalculatedValues sizes={sizes} />}
       </div>
     </div>
   );
 }
 
-/* ── Custom theme full editor ── */
+/* -- Custom theme full editor -- */
 function CustomThemeEditor({ onBack }: { onBack: () => void }) {
   const [cfg, setCfg] = useState<CustomThemeValues>(DEFAULT_CUSTOM);
 
@@ -735,7 +1010,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
           <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>
         </svg>
       ),
-      content: <div className="pt-4 text-sm text-[#9ca3af] italic">Page structure options coming soon.</div>,
+      content: <div className="pt-4 text-sm text-[var(--life-neutral-400)] italic">Page structure options coming soon.</div>,
     },
     {
       id: "progress",
@@ -745,7 +1020,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
           <line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/>
         </svg>
       ),
-      content: <div className="pt-4 text-sm text-[#9ca3af] italic">Progress styling options coming soon.</div>,
+      content: <div className="pt-4 text-sm text-[var(--life-neutral-400)] italic">Progress styling options coming soon.</div>,
     },
     {
       id: "navigation",
@@ -755,7 +1030,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
           <polygon points="3 11 22 2 13 21 11 13 3 11"/>
         </svg>
       ),
-      content: <div className="pt-4 text-sm text-[#9ca3af] italic">Navigation styling options coming soon.</div>,
+      content: <div className="pt-4 text-sm text-[var(--life-neutral-400)] italic">Navigation styling options coming soon.</div>,
     },
     {
       id: "menu",
@@ -765,7 +1040,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
           <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
         </svg>
       ),
-      content: <div className="pt-4 text-sm text-[#9ca3af] italic">Menu styling options coming soon.</div>,
+      content: <div className="pt-4 text-sm text-[var(--life-neutral-400)] italic">Menu styling options coming soon.</div>,
     },
     {
       id: "feedback",
@@ -775,7 +1050,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
         </svg>
       ),
-      content: <div className="pt-4 text-sm text-[#9ca3af] italic">Feedback & validation options coming soon.</div>,
+      content: <div className="pt-4 text-sm text-[var(--life-neutral-400)] italic">Feedback & validation options coming soon.</div>,
     },
     {
       id: "overlays",
@@ -785,54 +1060,54 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
           <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
         </svg>
       ),
-      content: <div className="pt-4 text-sm text-[#9ca3af] italic">Overlays styling options coming soon.</div>,
+      content: <div className="pt-4 text-sm text-[var(--life-neutral-400)] italic">Overlays styling options coming soon.</div>,
     },
   ];
 
   return (
     <div className="flex h-full overflow-hidden">
       {/* left: accordion editor */}
-      <div className="w-1/2 h-full overflow-y-auto border-r border-[#e5e7eb] bg-white">
-        <div className="flex items-center gap-2 px-5 py-3 border-b border-[#f3f4f6] shrink-0">
-          <button type="button" onClick={onBack} className="text-xs text-[#2d6fa8] hover:underline flex items-center gap-1">
+      <div className="w-1/2 h-full overflow-y-auto border-r border-[var(--life-neutral-100)] bg-white">
+        <div className="flex items-center gap-2 px-5 py-3 border-b border-[var(--life-neutral-050)] shrink-0">
+          <button type="button" onClick={onBack} className="text-xs text-[var(--life-primary-500)] hover:underline flex items-center gap-1">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 19l-7-7 7-7"/>
             </svg>
             Theme
           </button>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
-          <span className="text-xs text-[#374151] font-medium">Custom Theme</span>
+          <span className="text-xs text-[var(--life-neutral-700)] font-medium">Custom Theme</span>
         </div>
-        {/* ── Custom Icons: Sprite Sheets ── */}
-        <div className="px-5 pt-4 pb-5 border-b border-[#f3f4f6]">
-          <p className="text-xs font-semibold text-[#374151] mb-1">Custom Icons: Sprite Sheets</p>
-          <p className="text-xs text-[#6b7280] mb-3 leading-relaxed">Upload an SVG sprite sheet to replace default icons across the course.</p>
-          <label className="flex flex-col items-center justify-center w-full h-20 border-2 border-dashed border-[#d1d5db] rounded-xl cursor-pointer hover:border-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors group">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[#2d6fa8] transition-colors mb-1">
+        {/* -- Custom Icons: Sprite Sheets -- */}
+        <div className="px-5 pt-4 pb-5 border-b border-[var(--life-neutral-050)]">
+          <p className="text-xs font-semibold text-[var(--life-neutral-700)] mb-1">Custom Icons: Sprite Sheets</p>
+          <p className="text-xs text-[var(--life-neutral-600)] mb-3 leading-relaxed">Upload an SVG sprite sheet to replace default icons across the course.</p>
+          <label className="flex flex-col items-center justify-center w-full h-20 border-2 border-dashed border-[var(--life-neutral-200)] rounded-xl cursor-pointer hover:border-[var(--life-primary-500)] hover:bg-[var(--life-primary-020)] transition-colors group">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[var(--life-primary-500)] transition-colors mb-1">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
-            <span className="text-xs text-[#6b7280] group-hover:text-[#2d6fa8] transition-colors">Click to upload sprite sheet (.svg)</span>
+            <span className="text-xs text-[var(--life-neutral-600)] group-hover:text-[var(--life-primary-500)] transition-colors">Click to upload sprite sheet (.svg)</span>
             <input type="file" accept=".svg" aria-label="Upload SVG sprite sheet" className="hidden" />
           </label>
         </div>
 
-        {/* ── Custom Icons: Single Icons ── */}
-        <div className="px-5 pt-4 pb-5 border-b border-[#f3f4f6]">
-          <p className="text-xs font-semibold text-[#374151] mb-1">Custom Icons: Single Icons</p>
-          <p className="text-xs text-[#6b7280] mb-3 leading-relaxed">Upload individual SVG icon files to override specific icons in the course.</p>
-          <label className="flex flex-col items-center justify-center w-full h-20 border-2 border-dashed border-[#d1d5db] rounded-xl cursor-pointer hover:border-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors group">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[#2d6fa8] transition-colors mb-1">
+        {/* -- Custom Icons: Single Icons -- */}
+        <div className="px-5 pt-4 pb-5 border-b border-[var(--life-neutral-050)]">
+          <p className="text-xs font-semibold text-[var(--life-neutral-700)] mb-1">Custom Icons: Single Icons</p>
+          <p className="text-xs text-[var(--life-neutral-600)] mb-3 leading-relaxed">Upload individual SVG icon files to override specific icons in the course.</p>
+          <label className="flex flex-col items-center justify-center w-full h-20 border-2 border-dashed border-[var(--life-neutral-200)] rounded-xl cursor-pointer hover:border-[var(--life-primary-500)] hover:bg-[var(--life-primary-020)] transition-colors group">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[var(--life-primary-500)] transition-colors mb-1">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
-            <span className="text-xs text-[#6b7280] group-hover:text-[#2d6fa8] transition-colors">Click to upload icons (.svg)</span>
+            <span className="text-xs text-[var(--life-neutral-600)] group-hover:text-[var(--life-primary-500)] transition-colors">Click to upload icons (.svg)</span>
             <input type="file" accept=".svg" multiple aria-label="Upload single SVG icons" className="hidden" />
           </label>
         </div>
 
-        {/* ── Configuration: Component ── */}
-        <div className="px-5 pt-4 pb-5 border-b border-[#f3f4f6]">
-          <p className="text-xs font-semibold text-[#374151] mb-0.5">Configuration: Component</p>
-          <p className="text-xs text-[#6b7280] mb-3 leading-relaxed">Component-level behavior and feedback configuration.</p>
+        {/* -- Configuration: Component -- */}
+        <div className="px-5 pt-4 pb-5 border-b border-[var(--life-neutral-050)]">
+          <p className="text-xs font-semibold text-[var(--life-neutral-700)] mb-0.5">Configuration: Component</p>
+          <p className="text-xs text-[var(--life-neutral-600)] mb-3 leading-relaxed">Component-level behavior and feedback configuration.</p>
           <div className="space-y-1">
             {(
               [
@@ -842,11 +1117,11 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
                 { key: "hidePartiallyCorrect",      label: "Hide partially correct feedback on the question and result page" },
               ] as { key: keyof typeof componentConfig; label: string }[]
             ).map(({ key, label }) => (
-              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg hover:bg-[#f9fafb] cursor-pointer group">
+              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg hover:bg-[var(--life-neutral-020)] cursor-pointer group">
                 <div
                   onClick={() => toggleConfig(key)}
                   className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                    componentConfig[key] ? "bg-[#2d6fa8] border-[#2d6fa8]" : "border-[#d1d5db] bg-white group-hover:border-[#93c5fd]"
+                    componentConfig[key] ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
                   }`}
                 >
                   {componentConfig[key] && (
@@ -855,13 +1130,13 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
                     </svg>
                   )}
                 </div>
-                <span className="text-xs text-[#374151] leading-snug">{label}</span>
+                <span className="text-xs text-[var(--life-neutral-700)] leading-snug">{label}</span>
               </label>
             ))}
           </div>
         </div>
 
-        {/* ── Accordions ── */}
+        {/* -- Accordions -- */}
         <div className="px-4 pb-6 space-y-2 mt-3">
           {ACCORDIONS.map((a) => (
             <Accordion key={a.id} title={a.title} icon={a.icon} defaultOpen={a.defaultOpen}>
@@ -879,7 +1154,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
   );
 }
 
-/* ── Theme selection panel ── */
+/* -- Theme selection panel -- */
 function normalizeName(v?: string): string {
   return (v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -920,10 +1195,10 @@ function ThemePanel({ initialThemeName }: { initialThemeName?: string }) {
   return (
     <div className="max-w-3xl w-full px-6 py-6">
       <div className="mb-6">
-        <h2 className="text-base font-semibold text-[#111827]">
-          Select Theme <span className="text-red-500">*</span>
+        <h2 className="text-base font-semibold text-[var(--life-neutral-850)]">
+          Select Theme <span className="text-[var(--life-critical-500)]">*</span>
         </h2>
-        <p className="text-sm text-[#6b7280] mt-0.5">Choose a theme for your course.</p>
+        <p className="text-sm text-[var(--life-neutral-600)] mt-0.5">Choose a theme for your course.</p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -936,12 +1211,12 @@ function ThemePanel({ initialThemeName }: { initialThemeName?: string }) {
               onClick={() => setSelected(theme.id)}
               className={`text-left rounded-xl border-2 p-5 transition-all cursor-pointer focus:outline-none ${
                 isSelected
-                  ? "border-[#2d6fa8] bg-[#f0f7ff] shadow-sm"
-                  : "border-[#e5e7eb] bg-white hover:border-[#93c5fd] hover:shadow-sm"
+                  ? "border-[var(--life-primary-500)] bg-[var(--life-primary-020)] shadow-sm"
+                  : "border-[var(--life-neutral-100)] bg-white hover:border-[var(--life-primary-300)] hover:shadow-sm"
               }`}
             >
-              <p className="font-semibold text-[#111827] text-sm mb-1">{theme.name}</p>
-              <p className="text-xs text-[#6b7280] leading-snug mb-4">{theme.description}</p>
+              <p className="font-semibold text-[var(--life-neutral-850)] text-sm mb-1">{theme.name}</p>
+              <p className="text-xs text-[var(--life-neutral-600)] leading-snug mb-4">{theme.description}</p>
               <div className="flex gap-2">
                 {theme.swatches.map((color) => (
                   <span
@@ -952,7 +1227,7 @@ function ThemePanel({ initialThemeName }: { initialThemeName?: string }) {
                 ))}
               </div>
               {isSelected && (
-                <div className="mt-3 flex items-center gap-1 text-xs font-medium text-[#2d6fa8]">
+                <div className="mt-3 flex items-center gap-1 text-xs font-medium text-[var(--life-primary-500)]">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
@@ -967,9 +1242,9 @@ function ThemePanel({ initialThemeName }: { initialThemeName?: string }) {
   );
 }
 
-/* ─────────────────────────────────────────────────────────────
-   MENU PANEL — types, thumbnails, live preview, settings
-   ───────────────────────────────────────────────────────────── */
+/* -------------------------------------------------------------
+   MENU PANEL - types, thumbnails, live preview, settings
+   ------------------------------------------------------------- */
 
 type BgRepeat   = "no-repeat" | "repeat-x" | "repeat-y" | "repeat";
 type BgSize     = "auto" | "cover" | "contain" | "100% 100%";
@@ -1008,7 +1283,7 @@ const DEFAULT_MENU_CFG: MenuConfig = {
   headerImageUrl: null, headerImageOrder: "above",
 };
 
-/* ── Card thumbnail illustrations (matching the screenshot) ── */
+/* -- Card thumbnail illustrations (matching the screenshot) -- */
 
 function ThumbLife() {
   return (
@@ -1025,7 +1300,7 @@ function ThumbLife() {
       </div>
       {/* content */}
       <div className="flex-1 flex flex-col gap-1.5 px-2.5 py-3 bg-[#1b3a4b]/60">
-        <div className="h-2 w-3/4 bg-[#93c5fd]/70 rounded-full" />
+        <div className="h-2 w-3/4 bg-[var(--life-primary-300)]/70 rounded-full" />
         <div className="h-1.5 w-full bg-white/20 rounded-full" />
         <div className="h-1.5 w-5/6 bg-white/20 rounded-full" />
         <div className="h-1.5 w-4/6 bg-white/20 rounded-full" />
@@ -1044,17 +1319,17 @@ function ThumbOverview() {
   return (
     <div className="w-full h-full flex flex-col bg-white overflow-hidden">
       <div className="px-3 pt-3 pb-1">
-        <div className="h-2 w-2/5 bg-[#2d6fa8] rounded-full mb-2" />
-        <div className="h-1.5 w-3/5 bg-[#d1d5db] rounded-full" />
+        <div className="h-2 w-2/5 bg-[var(--life-primary-500)] rounded-full mb-2" />
+        <div className="h-1.5 w-3/5 bg-[var(--life-neutral-200)] rounded-full" />
       </div>
       <div className="flex-1 flex flex-col gap-1.5 px-3 py-2">
         {rows.map((r, i) => (
-          <div key={i} className="flex items-center gap-2 border border-[#e5e7eb] rounded-md px-2 py-1.5">
-            <div className="w-3 h-3 rounded bg-[#dbeeff] border border-[#93c5fd] shrink-0" />
+          <div key={i} className="flex items-center gap-2 border border-[var(--life-neutral-100)] rounded-md px-2 py-1.5">
+            <div className="w-3 h-3 rounded bg-[var(--life-primary-100)] border border-[var(--life-primary-300)] shrink-0" />
             <div className="flex-1 flex flex-col gap-0.5">
-              <div className="h-1 w-3/5 bg-[#374151]/50 rounded-full" />
-              <div className="h-1 w-full bg-[#e5e7eb] rounded-full overflow-hidden">
-                <div className="h-full rounded-full bg-[#2d6fa8]" style={{ width: r.w, backgroundColor: r.accent }} />
+              <div className="h-1 w-3/5 bg-[var(--life-neutral-700)]/50 rounded-full" />
+              <div className="h-1 w-full bg-[var(--life-neutral-100)] rounded-full overflow-hidden">
+                <div className="h-full rounded-full bg-[var(--life-primary-500)]" style={{ width: r.w, backgroundColor: r.accent }} />
               </div>
             </div>
           </div>
@@ -1067,7 +1342,7 @@ function ThumbOverview() {
 function ThumbBox() {
   const colors = ["#3b82f6","#4fb3b3","#7c3aed","#f97316","#16a34a","#dc2626"];
   return (
-    <div className="w-full h-full bg-[#f9fafb] p-2.5 overflow-hidden">
+    <div className="w-full h-full bg-[var(--life-neutral-020)] p-2.5 overflow-hidden">
       <div className="grid grid-cols-3 gap-1.5 h-full">
         {colors.map((c) => (
           <div key={c} className="rounded-md flex flex-col justify-end p-1.5" style={{ backgroundColor: c }}>
@@ -1100,7 +1375,7 @@ const MENU_OPTIONS = [
   },
 ];
 
-/* ── Live preview rendered in the right panel ── */
+/* -- Live preview rendered in the right panel -- */
 function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
   const bgStyle: React.CSSProperties = cfg.bgType === "image" && cfg.bgImageUrl
     ? { backgroundImage: `url(${cfg.bgImageUrl})`, backgroundRepeat: cfg.bgRepeat, backgroundSize: cfg.bgSize, backgroundPosition: cfg.bgPosition }
@@ -1108,7 +1383,7 @@ function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
 
   const alignClass = { left: "items-start text-left", center: "items-center text-center", right: "items-end text-right" }[cfg.titleAlign];
 
-  /* header block (logo, title, description, header image) — no background, rendered on top of bgStyle container */
+  /* header block (logo, title, description, header image) - no background, rendered on top of bgStyle container */
   const titleHasContent = cfg.menuTitle.replace(/<[^>]*>/g, "").trim().length > 0;
   const descHasContent  = cfg.menuDescription.replace(/<[^>]*>/g, "").trim().length > 0;
 
@@ -1140,7 +1415,7 @@ function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
 
   if (cfg.menuStyle === "life") {
     return (
-      <div className="w-full h-full flex flex-col rounded-xl border border-[#e5e7eb] overflow-hidden shadow-sm" style={bgStyle}>
+      <div className="w-full h-full flex flex-col rounded-xl border border-[var(--life-neutral-100)] overflow-hidden shadow-sm" style={bgStyle}>
         {/* top browser-chrome bar */}
         <div className="h-8 bg-black/30 flex items-center gap-2 px-3 shrink-0 backdrop-blur-sm">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1149,7 +1424,7 @@ function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
           <div className="h-1.5 w-24 bg-white/40 rounded-full" />
         </div>
         <div className="flex flex-1 overflow-hidden">
-          {/* sidebar — inherits background from parent, adds border only */}
+          {/* sidebar - inherits background from parent, adds border only */}
           <div className="w-40 flex flex-col shrink-0 overflow-hidden border-r border-white/15">
             <div className={`flex flex-col py-3 gap-1 border-b border-white/10 px-2 ${alignClass}`}>
               {cfg.headerImageOrder === "above" && cfg.headerImageUrl && (
@@ -1183,7 +1458,7 @@ function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
               ))}
             </div>
           </div>
-          {/* content area — semi-transparent overlay so background shows through */}
+          {/* content area - semi-transparent overlay so background shows through */}
           <div className="flex-1 bg-white/10 backdrop-blur-sm p-4 flex flex-col gap-2">
             <div className="h-2.5 w-2/5 bg-white/60 rounded-full" />
             <div className="h-1.5 w-4/5 bg-white/30 rounded-full" />
@@ -1202,12 +1477,12 @@ function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
 
   if (cfg.menuStyle === "overview") {
     return (
-      <div className="w-full h-full flex flex-col rounded-xl border border-[#e5e7eb] overflow-hidden shadow-sm" style={bgStyle}>
+      <div className="w-full h-full flex flex-col rounded-xl border border-[var(--life-neutral-100)] overflow-hidden shadow-sm" style={bgStyle}>
         {/* header area */}
         <div className={`flex flex-col gap-1.5 px-4 py-4 w-full shrink-0 ${alignClass}`}>
           {menuHeaderContent}
         </div>
-        {/* module list — semi-transparent card over background */}
+        {/* module list - semi-transparent card over background */}
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2">
           {[100, 60, 20, 0].map((p, i) => (
             <div key={i} className="bg-white/20 backdrop-blur-sm border border-white/25 rounded-xl px-3 py-2.5 flex items-center gap-2.5">
@@ -1231,7 +1506,7 @@ function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
   if (cfg.menuStyle === "box") {
     const tileColors = ["#3b82f6","#7c3aed","#059669","#f97316","#dc2626","#0891b2"];
     return (
-      <div className="w-full h-full flex flex-col rounded-xl border border-[#e5e7eb] overflow-hidden shadow-sm" style={bgStyle}>
+      <div className="w-full h-full flex flex-col rounded-xl border border-[var(--life-neutral-100)] overflow-hidden shadow-sm" style={bgStyle}>
         {/* header area */}
         <div className={`flex flex-col gap-1.5 px-4 py-4 w-full shrink-0 ${alignClass}`}>
           {menuHeaderContent}
@@ -1253,32 +1528,31 @@ function MenuLivePreview({ cfg }: { cfg: MenuConfig }) {
 
   return (
     <div className="w-full h-full flex flex-col items-center justify-center gap-3">
-      <div className="w-14 h-14 rounded-2xl bg-white border border-[#e5e7eb] flex items-center justify-center shadow-sm">
+      <div className="w-14 h-14 rounded-2xl bg-white border border-[var(--life-neutral-100)] flex items-center justify-center shadow-sm">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
         </svg>
       </div>
-      <p className="text-sm font-medium text-[#6b7280]">Select a menu style</p>
-      <p className="text-xs text-[#9ca3af]">A live preview will appear here</p>
+      <p className="text-sm font-medium text-[var(--life-neutral-600)]">Select a menu style</p>
+      <p className="text-xs text-[var(--life-neutral-400)]">A live preview will appear here</p>
     </div>
   );
 }
 
-/* ── Shared helpers ── */
+/* -- Shared helpers -- */
 function MenuFieldLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
   return (
-    <span className="text-xs font-semibold text-[#374151]">
-      {children}{required && <span className="text-[#dc2626] ml-0.5">*</span>}
+    <span className="text-xs font-semibold text-[var(--life-neutral-700)]">
+      {children}{required && <span className="text-[var(--life-critical-600)] ml-0.5">*</span>}
     </span>
   );
 }
 
-/* ── Rich text editor with formatting toolbar ── */
 const FONT_SIZE_OPTIONS = [
-  { label: "Small",    value: "12px" },
-  { label: "Default",  value: "14px" },
-  { label: "Large",    value: "18px" },
-  { label: "X-Large",  value: "24px" },
+  { label: "Small", value: "12px" },
+  { label: "Default", value: "14px" },
+  { label: "Large", value: "18px" },
+  { label: "X-Large", value: "24px" },
   { label: "2X-Large", value: "32px" },
 ];
 
@@ -1303,91 +1577,11 @@ function RichTextEditor({
   color: string;
   onColorChange: (v: string) => void;
 }) {
-  const editorRef = useRef<HTMLDivElement>(null);
-  const [activeFormats, setActiveFormats] = useState<Set<string>>(new Set());
-
-  // Set innerHTML only on mount — never re-set during typing (avoids cursor reset / reversed text)
-  const initRef = useCallback((node: HTMLDivElement | null) => {
-    if (node) {
-      node.innerHTML = html;
-      (editorRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
-    }
-  // intentionally empty deps — run once on mount only
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const syncFormats = useCallback(() => {
-    const formats = new Set<string>();
-    if (document.queryCommandState("bold"))          formats.add("bold");
-    if (document.queryCommandState("italic"))        formats.add("italic");
-    if (document.queryCommandState("underline"))     formats.add("underline");
-    if (document.queryCommandState("strikeThrough")) formats.add("strikeThrough");
-    setActiveFormats(formats);
-  }, []);
-
-  const emit = useCallback(() => {
-    if (editorRef.current) onChange(editorRef.current.innerHTML);
-  }, [onChange]);
-
-  const applyFormat = useCallback((cmd: string) => {
-    editorRef.current?.focus();
-    document.execCommand(cmd, false);
-    syncFormats();
-    emit();
-  }, [emit, syncFormats]);
-
-  const handleInput = useCallback(() => { emit(); syncFormats(); }, [emit, syncFormats]);
-
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (!multiline && e.key === "Enter") { e.preventDefault(); return; }
-    if (e.key === "b" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyFormat("bold"); }
-    if (e.key === "i" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyFormat("italic"); }
-    if (e.key === "u" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyFormat("underline"); }
-  }, [multiline, applyFormat]);
-
-  const FORMAT_BUTTONS: { cmd: string; title: string; icon: React.ReactNode }[] = [
-    {
-      cmd: "bold", title: "Bold (Ctrl+B)",
-      icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></svg>,
-    },
-    {
-      cmd: "italic", title: "Italic (Ctrl+I)",
-      icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>,
-    },
-    {
-      cmd: "underline", title: "Underline (Ctrl+U)",
-      icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3v7a6 6 0 0 0 6 6 6 6 0 0 0 6-6V3"/><line x1="4" y1="21" x2="20" y2="21"/></svg>,
-    },
-    {
-      cmd: "strikeThrough", title: "Strikethrough",
-      icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M17.3 12H6.7"/><path d="M10 7.5C10 6.1 11.1 5 12.5 5c1 0 1.9.6 2.3 1.5"/><path d="M6 16.5C6 17.9 7.1 19 8.5 19h5.5a3 3 0 0 0 0-6H6"/></svg>,
-    },
-  ];
-
   return (
     <div className="flex flex-col gap-1.5">
       <MenuFieldLabel>{label}</MenuFieldLabel>
-      <div className="border border-[#d1d5db] rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-[#2d6fa8] focus-within:border-transparent">
-
-        {/* ── toolbar ── */}
-        <div className="flex items-center flex-wrap gap-0.5 px-2 py-1.5 border-b border-[#e5e7eb] bg-[#f9fafb]">
-
-          {/* bold / italic / underline / strikethrough */}
-          {FORMAT_BUTTONS.map(({ cmd, title, icon }) => (
-            <button
-              key={cmd}
-              type="button"
-              title={title}
-              onMouseDown={(e) => { e.preventDefault(); applyFormat(cmd); }}
-              className={`w-7 h-7 flex items-center justify-center rounded transition-colors ${activeFormats.has(cmd) ? "bg-[#2d6fa8] text-white" : "text-[#6b7280] hover:bg-[#e5e7eb] hover:text-[#374151]"}`}
-            >
-              {icon}
-            </button>
-          ))}
-
-          <div className="w-px h-4 bg-[#e5e7eb] mx-1 shrink-0" />
-
-          {/* font size dropdown — directly controls the cfg field, no execCommand */}
+      <div className="border border-[var(--life-neutral-200)] rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-[var(--life-primary-500)] focus-within:border-transparent">
+        <div className="flex items-center flex-wrap gap-1.5 px-2 py-1.5 border-b border-[var(--life-neutral-100)] bg-[var(--life-neutral-020)]">
           <div className="relative">
             <select
               value={fontSize}
@@ -1395,28 +1589,27 @@ function RichTextEditor({
               onChange={(e) => onFontSizeChange(e.target.value)}
               aria-label="Font size"
               title="Font size"
-              className="h-7 pl-2 pr-5 text-xs text-[#374151] bg-white border border-[#d1d5db] rounded appearance-none focus:outline-none focus:ring-1 focus:ring-[#2d6fa8] cursor-pointer"
+              className="h-7 pl-2 pr-5 text-xs text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded appearance-none focus:outline-none focus:ring-1 focus:ring-[var(--life-primary-500)] cursor-pointer"
             >
               {FONT_SIZE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
             <svg className="absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 12 15 18 9"/>
+              <polyline points="6 9 12 15 18 9" />
             </svg>
           </div>
 
-          <div className="w-px h-4 bg-[#e5e7eb] mx-1 shrink-0" />
+          <div className="w-px h-4 bg-[var(--life-neutral-100)] mx-1 shrink-0" />
 
-          {/* text color — directly controls the cfg field, anchored label for correct picker position */}
           <label
             title="Text color"
-            className="relative w-7 h-7 flex flex-col items-center justify-center gap-0.5 rounded hover:bg-[#e5e7eb] transition-colors cursor-pointer"
+            className="relative w-7 h-7 flex flex-col items-center justify-center gap-0.5 rounded hover:bg-[var(--life-neutral-100)] transition-colors cursor-pointer"
             onMouseDown={(e) => e.preventDefault()}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#374151" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="4 20 8.5 8 12 17 15.5 8 20 20"/>
-              <line x1="6.5" y1="15" x2="17.5" y2="15"/>
+              <polyline points="4 20 8.5 8 12 17 15.5 8 20 20" />
+              <line x1="6.5" y1="15" x2="17.5" y2="15" />
             </svg>
             <span className="w-5 h-1 rounded-full block" style={{ backgroundColor: color }} />
             <input
@@ -1427,24 +1620,15 @@ function RichTextEditor({
               onChange={(e) => onColorChange(e.target.value)}
             />
           </label>
-
         </div>
 
-        {/* ── editable area — uncontrolled, innerHTML set once on mount ── */}
-        <div
-          ref={initRef}
-          contentEditable
-          suppressContentEditableWarning
-          dir="ltr"
-          lang="en"
-          onInput={handleInput}
-          onKeyDown={handleKeyDown}
-          onMouseUp={syncFormats}
-          onKeyUp={syncFormats}
-          onFocus={syncFormats}
-          data-placeholder={placeholder}
-          className={`px-3 py-2.5 outline-none bg-white text-[#374151] empty:before:content-[attr(data-placeholder)] empty:before:text-[#9ca3af] ${multiline ? "min-h-[80px]" : "min-h-[38px]"}`}
-          style={{ wordBreak: "break-word", direction: "ltr", unicodeBidi: "plaintext", textAlign: "left", fontSize }}
+        <BasicRichTextEditor
+          html={html}
+          onChange={onChange}
+          placeholder={placeholder}
+          minHeight={multiline ? 80 : 38}
+          ariaLabel={label}
+          fontSize={fontSize}
         />
       </div>
     </div>
@@ -1454,12 +1638,12 @@ function RichTextEditor({
 function MenuUploadZone({ label, onFile }: { label: string; onFile: (url: string) => void }) {
   return (
     <label
-      className="flex flex-col items-center justify-center w-full h-[72px] border-2 border-dashed border-[#d1d5db] rounded-xl cursor-pointer hover:border-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors group"
+      className="flex flex-col items-center justify-center w-full h-[72px] border-2 border-dashed border-[var(--life-neutral-200)] rounded-xl cursor-pointer hover:border-[var(--life-primary-500)] hover:bg-[var(--life-primary-020)] transition-colors group"
     >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[#2d6fa8] mb-1">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[var(--life-primary-500)] mb-1">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
       </svg>
-      <span className="text-[11px] text-[#6b7280] group-hover:text-[#2d6fa8]">{label}</span>
+      <span className="text-[11px] text-[var(--life-neutral-600)] group-hover:text-[var(--life-primary-500)]">{label}</span>
       <input
         type="file" accept="image/*" aria-label={label} className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(URL.createObjectURL(f)); e.target.value = ""; }}
@@ -1476,19 +1660,16 @@ function MenuSelect<T extends string>({ label, value, options, onChange }: {
       <MenuFieldLabel>{label}</MenuFieldLabel>
       <div className="relative">
         <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}
-          className="w-full border border-[#d1d5db] rounded-lg px-3 py-2 text-sm text-[#374151] bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent pr-7"
+          className="life-field"
         >
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-        <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
       </div>
     </div>
   );
 }
 
-/* ── Main MenuPanel component ── */
+/* -- Main MenuPanel component -- */
 function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
   const [cfg, setCfg] = useState<MenuConfig>({
     ...DEFAULT_MENU_CFG,
@@ -1538,17 +1719,17 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
   return (
     <div className="flex h-full w-full overflow-hidden">
 
-      {/* ══ LEFT: settings (50%) ══ */}
-      <div className="w-1/2 h-full overflow-y-auto border-r border-[#e5e7eb] bg-white">
+      {/* -- LEFT: settings (50%) -- */}
+      <div className="w-1/2 h-full overflow-y-auto border-r border-[var(--life-neutral-100)] bg-white">
 
-        <div className="px-6 py-5 border-b border-[#e5e7eb]">
-          <h2 className="text-xl font-bold text-[#111827]">Menu</h2>
-          <p className="text-sm text-[#6b7280] mt-0.5">Configure how learners will navigate your course.</p>
+        <div className="px-6 py-5 border-b border-[var(--life-neutral-100)]">
+          <h2 className="text-xl font-bold text-[var(--life-neutral-850)]">Menu</h2>
+          <p className="text-sm text-[var(--life-neutral-600)] mt-0.5">Configure how learners will navigate your course.</p>
         </div>
 
-        <div className="flex flex-col divide-y divide-[#f3f4f6]">
+        <div className="flex flex-col divide-y divide-[var(--life-neutral-050)]">
 
-          {/* ── 1. Menu Style ── */}
+          {/* -- 1. Menu Style -- */}
           <section className="px-6 py-5 flex flex-col gap-3">
             <MenuFieldLabel required>Menu Style</MenuFieldLabel>
             <div className="grid grid-cols-3 gap-3">
@@ -1559,26 +1740,26 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
                     key={opt.id}
                     type="button"
                     onClick={() => set("menuStyle", opt.id)}
-                    className={`text-left rounded-xl border-2 overflow-hidden transition-all focus:outline-none ${isSel ? "border-[#2d6fa8] shadow-md" : "border-[#e5e7eb] bg-white hover:border-[#93c5fd] hover:shadow-sm"}`}
+                    className={`text-left rounded-xl border-2 overflow-hidden transition-all focus:outline-none ${isSel ? "border-[var(--life-primary-500)] shadow-md" : "border-[var(--life-neutral-100)] bg-white hover:border-[var(--life-primary-300)] hover:shadow-sm"}`}
                   >
                     {/* large thumbnail on top */}
-                    <div className="w-full h-[120px] overflow-hidden relative bg-[#f3f4f6]">
+                    <div className="w-full h-[120px] overflow-hidden relative bg-[var(--life-neutral-050)]">
                       {opt.thumb}
                       {isSel && (
-                        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#2d6fa8] flex items-center justify-center shadow">
+                        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[var(--life-primary-500)] flex items-center justify-center shadow">
                           <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         </div>
                       )}
                     </div>
                     {/* card body */}
-                    <div className={`p-3 ${isSel ? "bg-[#f0f7ff]" : "bg-white"}`}>
+                    <div className={`p-3 ${isSel ? "bg-[var(--life-primary-020)]" : "bg-white"}`}>
                       <div className="flex items-center justify-between mb-1.5">
-                        <p className="font-bold text-[#111827] text-sm">{opt.name}</p>
-                        <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isSel ? "border-[#2d6fa8] bg-[#2d6fa8]" : "border-[#d1d5db]"}`}>
+                        <p className="font-bold text-[var(--life-neutral-850)] text-sm">{opt.name}</p>
+                        <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isSel ? "border-[var(--life-primary-500)] bg-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)]"}`}>
                           {isSel && <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
                         </div>
                       </div>
-                      <p className="text-[11px] text-[#6b7280] leading-snug">{opt.description}</p>
+                      <p className="text-[11px] text-[var(--life-neutral-600)] leading-snug">{opt.description}</p>
                     </div>
                   </button>
                 );
@@ -1586,19 +1767,19 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
             </div>
           </section>
 
-          {/* ── 2. Logo ── */}
+          {/* -- 2. Logo -- */}
           <section className="px-6 py-5 flex flex-col gap-2.5">
             <MenuFieldLabel>Logo</MenuFieldLabel>
             {cfg.logoUrl ? (
-              <div className="flex items-center gap-3 p-3 border border-[#e5e7eb] rounded-xl bg-[#f9fafb]">
+              <div className="flex items-center gap-3 p-3 border border-[var(--life-neutral-100)] rounded-xl bg-[var(--life-neutral-020)]">
                 <img src={cfg.logoUrl} alt="logo" className="h-9 max-w-[72px] object-contain rounded" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium text-[#374151]">Logo uploaded</p>
-                  <p className="text-[11px] text-[#9ca3af]">PNG, SVG or JPG</p>
+                  <p className="text-xs font-medium text-[var(--life-neutral-700)]">Logo uploaded</p>
+                  <p className="text-[11px] text-[var(--life-neutral-400)]">PNG, SVG or JPG</p>
                 </div>
                 <div className="flex gap-1.5 shrink-0">
-                  <button type="button" onClick={() => pickFile((u) => set("logoUrl", u))} className="text-xs px-2.5 py-1.5 border border-[#d1d5db] rounded-lg text-[#374151] hover:bg-[#f3f4f6] transition-colors">Replace</button>
-                  <button type="button" onClick={() => set("logoUrl", null)} className="text-xs px-2.5 py-1.5 border border-[#fca5a5] rounded-lg text-[#dc2626] hover:bg-[#fef2f2] transition-colors">Remove</button>
+                  <button type="button" onClick={() => pickFile((u) => set("logoUrl", u))} className="text-xs px-2.5 py-1.5 border border-[var(--life-neutral-200)] rounded-lg text-[var(--life-neutral-700)] hover:bg-[var(--life-neutral-050)] transition-colors">Replace</button>
+                  <button type="button" onClick={() => set("logoUrl", null)} className="text-xs px-2.5 py-1.5 border border-[#fca5a5] rounded-lg text-[var(--life-critical-600)] hover:bg-[var(--life-critical-050)] transition-colors">Remove</button>
                 </div>
               </div>
             ) : (
@@ -1608,14 +1789,14 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
             {/* Logo Alignment */}
             <div className="flex flex-col gap-2">
               <MenuFieldLabel>Logo Alignment</MenuFieldLabel>
-              <div className="flex rounded-lg border border-[#d1d5db] overflow-hidden">
+              <div className="flex rounded-lg border border-[var(--life-neutral-200)] overflow-hidden">
                 {(["left", "center", "right"] as const).map((align, i) => (
                   <button
                     key={align}
                     type="button"
                     onClick={() => set("titleAlign", align)}
                     aria-label={`Align ${align}`}
-                    className={`flex-1 flex items-center justify-center py-2 transition-colors ${cfg.titleAlign === align ? "bg-[#2d6fa8] text-white" : "bg-white text-[#6b7280] hover:bg-[#f3f4f6]"} ${i > 0 ? "border-l border-[#d1d5db]" : ""}`}
+                    className={`flex-1 flex items-center justify-center py-2 transition-colors ${cfg.titleAlign === align ? "bg-[var(--life-primary-500)] text-white" : "bg-white text-[var(--life-neutral-600)] hover:bg-[var(--life-neutral-050)]"} ${i > 0 ? "border-l border-[var(--life-neutral-200)]" : ""}`}
                   >
                     {align === "left" && (
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1638,7 +1819,7 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
             </div>
           </section>
 
-          {/* ── 3. Menu Title + Description ── */}
+          {/* -- 3. Menu Title + Description -- */}
           <section className="px-6 py-5 flex flex-col gap-4">
             {/* Title */}
             <RichTextEditor
@@ -1667,10 +1848,10 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
             />
           </section>
 
-          {/* ── 4. Header Image ── */}
+          {/* -- 4. Header Image -- */}
           <section className="px-6 py-5 flex flex-col gap-2.5">
             <MenuFieldLabel>Header Image</MenuFieldLabel>
-            <p className="text-[11px] text-[#6b7280] -mt-1">Shown above or below the menu title.</p>
+            <p className="text-[11px] text-[var(--life-neutral-600)] -mt-1">Shown above or below the menu title.</p>
 
             {/* position toggle */}
             <div className="flex gap-2">
@@ -1679,7 +1860,7 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
                   key={pos}
                   type="button"
                   onClick={() => set("headerImageOrder", pos)}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-medium transition-colors ${cfg.headerImageOrder === pos ? "border-[#2d6fa8] bg-[#dbeeff] text-[#2d6fa8]" : "border-[#e5e7eb] text-[#6b7280] hover:border-[#93c5fd]"}`}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-medium transition-colors ${cfg.headerImageOrder === pos ? "border-[var(--life-primary-500)] bg-[var(--life-primary-100)] text-[var(--life-primary-500)]" : "border-[var(--life-neutral-100)] text-[var(--life-neutral-600)] hover:border-[var(--life-primary-300)]"}`}
                 >
                   {pos === "above"
                     ? <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
@@ -1691,11 +1872,11 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
             </div>
 
             {cfg.headerImageUrl ? (
-              <div className="relative rounded-xl overflow-hidden border border-[#e5e7eb] group">
+              <div className="relative rounded-xl overflow-hidden border border-[var(--life-neutral-100)] group">
                 <img src={cfg.headerImageUrl} alt="header" className="w-full h-24 object-cover" />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-                  <button type="button" onClick={() => pickFile((u) => set("headerImageUrl", u))} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[#374151] font-medium shadow">Replace</button>
-                  <button type="button" onClick={() => set("headerImageUrl", null)} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[#dc2626] font-medium shadow">Remove</button>
+                  <button type="button" onClick={() => pickFile((u) => set("headerImageUrl", u))} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[var(--life-neutral-700)] font-medium shadow">Replace</button>
+                  <button type="button" onClick={() => set("headerImageUrl", null)} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[var(--life-critical-600)] font-medium shadow">Remove</button>
                 </div>
               </div>
             ) : (
@@ -1703,18 +1884,18 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
             )}
           </section>
 
-          {/* ── 5. Background ── */}
+          {/* -- 5. Background -- */}
           <section className="px-6 py-5 flex flex-col gap-3">
             <MenuFieldLabel>Background</MenuFieldLabel>
 
             {/* color / image toggle */}
-            <div className="flex rounded-lg border border-[#d1d5db] overflow-hidden">
+            <div className="flex rounded-lg border border-[var(--life-neutral-200)] overflow-hidden">
               {(["color","image"] as const).map((t, i) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => set("bgType", t)}
-                  className={`flex-1 py-2 text-sm font-medium transition-colors ${cfg.bgType === t ? "bg-[#2d6fa8] text-white" : "bg-white text-[#6b7280] hover:bg-[#f3f4f6]"} ${i > 0 ? "border-l border-[#d1d5db]" : ""}`}
+                  className={`flex-1 py-2 text-sm font-medium transition-colors ${cfg.bgType === t ? "bg-[var(--life-primary-500)] text-white" : "bg-white text-[var(--life-neutral-600)] hover:bg-[var(--life-neutral-050)]"} ${i > 0 ? "border-l border-[var(--life-neutral-200)]" : ""}`}
                 >
                   {t === "color" ? "Color" : "Image"}
                 </button>
@@ -1723,23 +1904,23 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
 
             {cfg.bgType === "color" ? (
               <div className="flex items-center gap-3">
-                <label className="w-10 h-10 rounded-lg border-2 border-[#e5e7eb] overflow-hidden cursor-pointer hover:border-[#2d6fa8] transition-colors relative block shrink-0">
+                <label className="w-10 h-10 rounded-lg border-2 border-[var(--life-neutral-100)] overflow-hidden cursor-pointer hover:border-[var(--life-primary-500)] transition-colors relative block shrink-0">
                   <input type="color" value={cfg.bgColor} onChange={(e) => set("bgColor", e.target.value)} aria-label="Background color" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
                   <span className="block w-full h-full rounded-md" style={{ backgroundColor: cfg.bgColor }} />
                 </label>
                 <div>
-                  <p className="text-xs font-medium text-[#374151]">Background color</p>
-                  <p className="text-xs text-[#9ca3af] uppercase">{cfg.bgColor}</p>
+                  <p className="text-xs font-medium text-[var(--life-neutral-700)]">Background color</p>
+                  <p className="text-xs text-[var(--life-neutral-400)] uppercase">{cfg.bgColor}</p>
                 </div>
               </div>
             ) : (
               <div className="flex flex-col gap-3">
                 {cfg.bgImageUrl ? (
-                  <div className="relative rounded-xl overflow-hidden border border-[#e5e7eb] group">
+                  <div className="relative rounded-xl overflow-hidden border border-[var(--life-neutral-100)] group">
                     <img src={cfg.bgImageUrl} alt="background" className="w-full h-20 object-cover" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-                      <button type="button" onClick={() => pickFile((u) => set("bgImageUrl", u))} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[#374151] font-medium shadow">Replace</button>
-                      <button type="button" onClick={() => set("bgImageUrl", null)} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[#dc2626] font-medium shadow">Remove</button>
+                      <button type="button" onClick={() => pickFile((u) => set("bgImageUrl", u))} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[var(--life-neutral-700)] font-medium shadow">Replace</button>
+                      <button type="button" onClick={() => set("bgImageUrl", null)} className="text-xs px-3 py-1.5 bg-white rounded-lg text-[var(--life-critical-600)] font-medium shadow">Remove</button>
                     </div>
                   </div>
                 ) : (
@@ -1760,15 +1941,15 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
         </div>
       </div>
 
-      {/* ══ RIGHT: live preview (50%) ══ */}
-      <div className="w-1/2 h-full bg-[#f3f4f6] flex flex-col overflow-hidden">
-        <div className="h-10 bg-white border-b border-[#e5e7eb] flex items-center px-5 shrink-0 gap-2">
+      {/* -- RIGHT: live preview (50%) -- */}
+      <div className="w-1/2 h-full bg-[var(--life-neutral-050)] flex flex-col overflow-hidden">
+        <div className="h-10 bg-white border-b border-[var(--life-neutral-100)] flex items-center px-5 shrink-0 gap-2">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2d6fa8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
           </svg>
-          <span className="text-xs font-semibold text-[#6b7280] tracking-wide uppercase">Live Preview</span>
+          <span className="text-xs font-semibold text-[var(--life-neutral-600)] tracking-wide uppercase">Live Preview</span>
           {cfg.menuStyle && (
-            <span className="ml-auto text-xs text-[#2d6fa8] font-medium">
+            <span className="ml-auto text-xs text-[var(--life-primary-500)] font-medium">
               {MENU_OPTIONS.find((o) => o.id === cfg.menuStyle)?.name}
             </span>
           )}
@@ -1784,7 +1965,7 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
   );
 }
 
-/* ── Shared checkbox row used across panels ── */
+/* -- Shared checkbox row used across panels -- */
 function CheckboxRow({
   checked,
   onChange,
@@ -1797,11 +1978,11 @@ function CheckboxRow({
   disabled?: boolean;
 }) {
   return (
-    <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : "hover:bg-[#f9fafb]"}`}>
+    <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : "hover:bg-[var(--life-neutral-020)]"}`}>
       <div
         onClick={() => !disabled && onChange(!checked)}
         className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors ${
-          checked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "border-[#d1d5db] bg-white group-hover:border-[#93c5fd]"
+          checked ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
         }`}
       >
         {checked && (
@@ -1810,702 +1991,33 @@ function CheckboxRow({
           </svg>
         )}
       </div>
-      <span className="text-sm text-[#374151] leading-snug">{label}</span>
+      <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{label}</span>
     </label>
-  );
-}
-
-/* ── Navigation Panel ── */
-interface NavigationConfig {
-  enableCourseMenu: boolean;
-  includeSubMenuInNavigation: boolean;
-  enableHeaderLogo: boolean;
-  headerLogoSource: "asset" | "url";
-  headerLogoUrl: string;
-  headerLogoAssetUrl: string | null;
-  headerLogoTooltip: string;
-  enableNavigationFooter: boolean;
-  footerLabels: {
-    home: string;
-    previous: string;
-    next: string;
-    up: string;
-    close: string;
-    custom: string;
-  };
-  startTopicId: string;
-  skipTopicWhenViewed: boolean;
-  forceRoutingFromTopicId: boolean;
-  preventNavigationToMainMenu: boolean;
-  menuLock: "custom" | "locklast" | "sequential" | "unlockfirst";
-}
-
-const DEFAULT_NAV_CFG: NavigationConfig = {
-  enableCourseMenu: true,
-  includeSubMenuInNavigation: false,
-  enableHeaderLogo: false,
-  headerLogoSource: "url",
-  headerLogoUrl: "",
-  headerLogoAssetUrl: null,
-  headerLogoTooltip: "",
-  enableNavigationFooter: true,
-  footerLabels: {
-    home: "Home",
-    previous: "Previous",
-    next: "Next",
-    up: "Up",
-    close: "Close",
-    custom: "Custom",
-  },
-  startTopicId: "",
-  skipTopicWhenViewed: false,
-  forceRoutingFromTopicId: false,
-  preventNavigationToMainMenu: false,
-  menuLock: "sequential",
-};
-
-function NavSectionHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-xs font-semibold uppercase tracking-wider text-[#9ca3af] mb-1 mt-1">{children}</p>
-  );
-}
-
-function NavTextInput({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#374151]">{label}</span>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full px-3 py-2 text-sm rounded-lg border border-[#e5e7eb] bg-white text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent transition-colors"
-      />
-    </div>
-  );
-}
-
-function NavigationPanel() {
-  const [cfg, setCfg] = useState<NavigationConfig>(DEFAULT_NAV_CFG);
-
-  function set<K extends keyof NavigationConfig>(k: K, v: NavigationConfig[K]) {
-    setCfg((prev) => ({ ...prev, [k]: v }));
-  }
-
-  function setFooter(k: keyof NavigationConfig["footerLabels"], v: string) {
-    setCfg((prev) => ({ ...prev, footerLabels: { ...prev.footerLabels, [k]: v } }));
-  }
-
-  function pickLogoAsset() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.onchange = () => {
-      const f = input.files?.[0];
-      if (f) set("headerLogoAssetUrl", URL.createObjectURL(f));
-    };
-    input.click();
-  }
-
-  const MENU_LOCK_OPTIONS: { value: NavigationConfig["menuLock"]; label: string }[] = [
-    { value: "custom",      label: "Custom" },
-    { value: "locklast",    label: "Lock Last" },
-    { value: "sequential",  label: "Sequential" },
-    { value: "unlockfirst", label: "Unlock First" },
-  ];
-
-  const FOOTER_FIELDS: { key: keyof NavigationConfig["footerLabels"]; label: string }[] = [
-    { key: "home",     label: "Home" },
-    { key: "previous", label: "Previous" },
-    { key: "next",     label: "Next" },
-    { key: "up",       label: "Up" },
-    { key: "close",    label: "Close" },
-    { key: "custom",   label: "Custom" },
-  ];
-
-  return (
-    <div className="flex h-full w-full overflow-hidden">
-
-      {/* ══ LEFT: settings ══ */}
-      <div className="w-full max-w-2xl h-full overflow-y-auto border-r border-[#e5e7eb] bg-white">
-
-        <div className="px-6 py-5 border-b border-[#e5e7eb]">
-          <h2 className="text-xl font-bold text-[#111827]">Navigation</h2>
-          <p className="text-sm text-[#6b7280] mt-0.5">Configure how learners move through your course.</p>
-        </div>
-
-        <div className="flex flex-col divide-y divide-[#f3f4f6]">
-
-          {/* ── Navigation Settings ── */}
-          <section className="px-6 py-5 flex flex-col gap-1">
-            <NavSectionHeading>Navigation Settings</NavSectionHeading>
-
-            <CheckboxRow
-              checked={cfg.enableCourseMenu}
-              onChange={(v) => set("enableCourseMenu", v)}
-              label="Enable Course Menu"
-            />
-
-            <CheckboxRow
-              checked={cfg.includeSubMenuInNavigation}
-              onChange={(v) => set("includeSubMenuInNavigation", v)}
-              label="Include SubMenu in Navigation"
-            />
-
-            {/* Header Logo */}
-            <CheckboxRow
-              checked={cfg.enableHeaderLogo}
-              onChange={(v) => set("enableHeaderLogo", v)}
-              label="Enable Header Logo"
-            />
-
-            {cfg.enableHeaderLogo && (
-              <div className="ml-7 mt-1 mb-1 flex flex-col gap-3 p-4 rounded-lg bg-[#f9fafb] border border-[#e5e7eb]">
-                {/* Asset / URL toggle */}
-                <div className="flex rounded-lg border border-[#d1d5db] overflow-hidden">
-                  {(["asset", "url"] as const).map((src, i) => (
-                    <button
-                      key={src}
-                      type="button"
-                      onClick={() => set("headerLogoSource", src)}
-                      className={`flex-1 py-1.5 text-xs font-medium transition-colors ${cfg.headerLogoSource === src ? "bg-[#2d6fa8] text-white" : "bg-white text-[#6b7280] hover:bg-[#f3f4f6]"} ${i > 0 ? "border-l border-[#d1d5db]" : ""}`}
-                    >
-                      {src === "asset" ? "Upload Asset" : "URL"}
-                    </button>
-                  ))}
-                </div>
-
-                {cfg.headerLogoSource === "url" ? (
-                  <NavTextInput
-                    label="Logo URL"
-                    value={cfg.headerLogoUrl}
-                    onChange={(v) => set("headerLogoUrl", v)}
-                    placeholder="https://example.com/logo.png"
-                  />
-                ) : (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-[#374151]">Logo Asset</span>
-                    {cfg.headerLogoAssetUrl ? (
-                      <div className="flex items-center gap-3 p-2 border border-[#e5e7eb] rounded-lg bg-white">
-                        <img src={cfg.headerLogoAssetUrl} alt="logo" className="h-8 max-w-[64px] object-contain rounded" />
-                        <div className="flex gap-1.5 ml-auto shrink-0">
-                          <button type="button" onClick={pickLogoAsset} className="text-xs px-2 py-1 border border-[#d1d5db] rounded text-[#374151] hover:bg-[#f3f4f6]">Replace</button>
-                          <button type="button" onClick={() => set("headerLogoAssetUrl", null)} className="text-xs px-2 py-1 border border-[#fca5a5] rounded text-[#dc2626] hover:bg-[#fef2f2]">Remove</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <label className="flex flex-col items-center justify-center h-16 border-2 border-dashed border-[#d1d5db] rounded-lg cursor-pointer hover:border-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors group">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[#2d6fa8] mb-0.5">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-                        </svg>
-                        <span className="text-[11px] text-[#6b7280] group-hover:text-[#2d6fa8]">Click to upload logo</span>
-                        <input type="file" accept="image/*" aria-label="Upload logo asset" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) set("headerLogoAssetUrl", URL.createObjectURL(f)); e.target.value = ""; }} />
-                      </label>
-                    )}
-                  </div>
-                )}
-
-                <NavTextInput
-                  label="Tooltip Text"
-                  value={cfg.headerLogoTooltip}
-                  onChange={(v) => set("headerLogoTooltip", v)}
-                  placeholder="e.g. Go to homepage"
-                />
-              </div>
-            )}
-
-            {/* Navigation Footer */}
-            <CheckboxRow
-              checked={cfg.enableNavigationFooter}
-              onChange={(v) => set("enableNavigationFooter", v)}
-              label="Enable Navigation Footer"
-            />
-
-            {cfg.enableNavigationFooter && (
-              <div className="ml-7 mt-1 mb-1 p-4 rounded-lg bg-[#f9fafb] border border-[#e5e7eb] flex flex-col gap-3">
-                <p className="text-xs font-semibold text-[#374151]">Button Labels</p>
-                <div className="grid grid-cols-2 gap-3">
-                  {FOOTER_FIELDS.map(({ key, label }) => (
-                    <NavTextInput
-                      key={key}
-                      label={label}
-                      value={cfg.footerLabels[key]}
-                      onChange={(v) => setFooter(key, v)}
-                      placeholder={label}
-                    />
-                  ))}
-                </div>
-
-                {/* Conditional: Include submenu in sequential navigation — only when includeSubMenuInNavigation is on */}
-                <CheckboxRow
-                  checked={cfg.includeSubMenuInNavigation}
-                  onChange={(v) => set("includeSubMenuInNavigation", v)}
-                  label="Include submenu in sequential navigation"
-                  disabled={!cfg.includeSubMenuInNavigation}
-                />
-                {!cfg.includeSubMenuInNavigation && (
-                  <p className="text-[11px] text-[#9ca3af] -mt-1 ml-7">Enable "Include SubMenu in Navigation" above to unlock this option.</p>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* ── Start Settings ── */}
-          <section className="px-6 py-5 flex flex-col gap-3">
-            <NavSectionHeading>Start Settings</NavSectionHeading>
-
-            <NavTextInput
-              label="Topic ID"
-              value={cfg.startTopicId}
-              onChange={(v) => set("startTopicId", v)}
-              placeholder="e.g. topic-1"
-            />
-
-            <div className="flex flex-col gap-0.5">
-              <CheckboxRow
-                checked={cfg.skipTopicWhenViewed}
-                onChange={(v) => set("skipTopicWhenViewed", v)}
-                label="Skip the topic when already viewed or completed"
-              />
-              <CheckboxRow
-                checked={cfg.forceRoutingFromTopicId}
-                onChange={(v) => set("forceRoutingFromTopicId", v)}
-                label="Enable to force the routing from the Topic ID defined here"
-              />
-              <CheckboxRow
-                checked={cfg.preventNavigationToMainMenu}
-                onChange={(v) => set("preventNavigationToMainMenu", v)}
-                label="Prevent the user from navigating to the main menu"
-              />
-            </div>
-
-            {/* Menu Lock dropdown */}
-            <div className="flex flex-col gap-1.5 mt-1">
-              <span className="text-xs font-semibold text-[#374151]">Menu Lock</span>
-              <div className="relative">
-                <select
-                  value={cfg.menuLock}
-                  onChange={(e) => set("menuLock", e.target.value as NavigationConfig["menuLock"])}
-                  aria-label="Menu Lock"
-                  className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2.5 text-sm text-[#111827] bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent pr-8"
-                >
-                  {MENU_LOCK_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-                <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </div>
-            </div>
-          </section>
-
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ── Accessibility Panel ── */
-
-function A11yTextInput({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs font-semibold text-[#374151]">{label}</span>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full px-3 py-2 text-sm rounded-lg border border-[#e5e7eb] bg-white text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent transition-colors"
-      />
-    </div>
-  );
-}
-
-function A11yNumberInput({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs font-semibold text-[#374151]">{label}</span>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full px-3 py-2 text-sm rounded-lg border border-[#e5e7eb] bg-white text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent transition-colors"
-      />
-    </div>
-  );
-}
-
-function A11ySectionHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-xs font-semibold uppercase tracking-wider text-[#9ca3af] mb-2 mt-1">{children}</p>
-  );
-}
-
-function A11ySubHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-xs font-semibold text-[#6b7280] mb-2 mt-1 flex items-center gap-1.5">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="9 18 15 12 9 6" />
-      </svg>
-      {children}
-    </p>
-  );
-}
-
-interface A11yGlobal {
-  skipToMainContentLabel: string;
-  answeredIncorrectly: string;
-  answeredCorrectly: string;
-  selectedAnswer: string;
-  unselectedAnswer: string;
-  skipNavigation: string;
-  previous: string;
-  navigationDrawer: string;
-  close: string;
-  closeDrawer: string;
-  closeResources: string;
-  drawer: string;
-  closePopup: string;
-  next: string;
-  done: string;
-  complete: string;
-  incomplete: string;
-  incorrect: string;
-  correct: string;
-  locked: string;
-  visited: string;
-  required: string;
-  optional: string;
-  topOfContentObject: string;
-  course: string;
-  menu: string;
-  page: string;
-  alternativeFeedbackTitle: string;
-}
-
-interface A11yExtensions {
-  resourcesAriaRegion: string;
-  resourcesLabel: string;
-  trickleIncompleteContent: string;
-  bookmarkingResumeButtonText: string;
-  bookmarkingResumeAriaLabel: string;
-  tutorHideFeedback: string;
-  plpLabel: string;
-  plpIndicatorBar: string;
-  plpMenuBar: string;
-  plpEnd: string;
-  plpOptionalContent: string;
-  courseNotesShow: string;
-  drawerNavBarOrder: string;
-  drawerNavTooltip: boolean;
-  drawerText: string;
-  skipNavNavBarOrder: string;
-  backNavBarOrder: string;
-  backNavTooltip: boolean;
-  backText: string;
-}
-
-interface A11yComponents {
-  youtubeAriaRegion: string;
-  youtubeSkipToTranscript: string;
-}
-
-const DEFAULT_A11Y_GLOBAL: A11yGlobal = {
-  skipToMainContentLabel: "Skip navigation",
-  answeredIncorrectly: "You answered incorrectly",
-  answeredCorrectly: "You answered correctly",
-  selectedAnswer: "selected",
-  unselectedAnswer: "not selected",
-  skipNavigation: "Skip Navigation",
-  previous: "back",
-  navigationDrawer: "Open course resources.",
-  close: "Close",
-  closeDrawer: "Close Drawer",
-  closeResources: "Close Resources",
-  drawer: "Top of side drawer",
-  closePopup: "Close Popup",
-  next: "Next",
-  done: "Done",
-  complete: "Complete",
-  incomplete: "Incomplete",
-  incorrect: "Incorrect",
-  correct: "Correct",
-  locked: "Locked",
-  visited: "Visited",
-  required: "Required",
-  optional: "Optional",
-  topOfContentObject: "-",
-  course: "Main menu",
-  menu: "sub Menu",
-  page: "Page",
-  alternativeFeedbackTitle: "Feedback",
-};
-
-const DEFAULT_A11Y_EXTENSIONS: A11yExtensions = {
-  resourcesAriaRegion: "-",
-  resourcesLabel: "Additional resources",
-  trickleIncompleteContent: "There is incomplete content above. You must complete this before you can proceed through the course",
-  bookmarkingResumeButtonText: "Resume",
-  bookmarkingResumeAriaLabel: "Navigate to your furthest point of progress",
-  tutorHideFeedback: "Hide feedback",
-  plpLabel: "Page sections",
-  plpIndicatorBar: "Page progress. Use this to listen to the list of regions in this topic and whether they're completed. You can jump directly to any that are incomplete or which sound particularly interesting. {{percentageComplete}}%",
-  plpMenuBar: "Page completion {{percentageComplete}}%",
-  plpEnd: "You have reached the end of the list of page sections.",
-  plpOptionalContent: "Optional content",
-  courseNotesShow: "Course notes",
-  drawerNavBarOrder: "100",
-  drawerNavTooltip: true,
-  drawerText: "-",
-  skipNavNavBarOrder: "-100",
-  backNavBarOrder: "0",
-  backNavTooltip: true,
-  backText: "-",
-};
-
-const DEFAULT_A11Y_COMPONENTS: A11yComponents = {
-  youtubeAriaRegion: "This is a media component which displays a YouTube video. Select the play / pause button to watch it.",
-  youtubeSkipToTranscript: "Skip to transcript",
-};
-
-function AccessibilityPanel() {
-  const [global, setGlobal] = useState<A11yGlobal>(DEFAULT_A11Y_GLOBAL);
-  const [extensions, setExtensions] = useState<A11yExtensions>(DEFAULT_A11Y_EXTENSIONS);
-  const [components, setComponents] = useState<A11yComponents>(DEFAULT_A11Y_COMPONENTS);
-
-  function setG<K extends keyof A11yGlobal>(k: K, v: A11yGlobal[K]) {
-    setGlobal((prev) => ({ ...prev, [k]: v }));
-  }
-  function setE<K extends keyof A11yExtensions>(k: K, v: A11yExtensions[K]) {
-    setExtensions((prev) => ({ ...prev, [k]: v }));
-  }
-  function setC<K extends keyof A11yComponents>(k: K, v: A11yComponents[K]) {
-    setComponents((prev) => ({ ...prev, [k]: v }));
-  }
-
-  return (
-    <div className="max-w-2xl w-full">
-      <div className="mb-6">
-        <h2 className="text-xl font-bold text-[#111827]">Accessibility</h2>
-        <p className="text-sm text-[#6b7280] mt-0.5">Configure ARIA labels and accessible text used throughout the course.</p>
-      </div>
-
-      <div className="flex flex-col gap-6">
-
-        {/* ── Category: Global ── */}
-        <div className="border border-[#e5e7eb] rounded-xl overflow-hidden">
-          <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#e5e7eb]">
-            <A11ySectionHeading>Global</A11ySectionHeading>
-          </div>
-          <div className="px-4 py-4 grid grid-cols-1 gap-3">
-            <A11yTextInput label="Skip to main content label" value={global.skipToMainContentLabel} onChange={(v) => setG("skipToMainContentLabel", v)} placeholder="Skip navigation" />
-            <A11yTextInput label="Answered Incorrectly" value={global.answeredIncorrectly} onChange={(v) => setG("answeredIncorrectly", v)} placeholder="You answered incorrectly" />
-            <A11yTextInput label="Answered Correctly" value={global.answeredCorrectly} onChange={(v) => setG("answeredCorrectly", v)} placeholder="You answered correctly" />
-            <A11yTextInput label="Selected Answer" value={global.selectedAnswer} onChange={(v) => setG("selectedAnswer", v)} placeholder="selected" />
-            <A11yTextInput label="Unselected Answer" value={global.unselectedAnswer} onChange={(v) => setG("unselectedAnswer", v)} placeholder="not selected" />
-            <A11yTextInput label="Skip Navigation" value={global.skipNavigation} onChange={(v) => setG("skipNavigation", v)} placeholder="Skip Navigation" />
-            <A11yTextInput label="Previous" value={global.previous} onChange={(v) => setG("previous", v)} placeholder="back" />
-            <A11yTextInput label="Navigation Drawer" value={global.navigationDrawer} onChange={(v) => setG("navigationDrawer", v)} placeholder="Open course resources." />
-            <A11yTextInput label="Close" value={global.close} onChange={(v) => setG("close", v)} placeholder="Close" />
-            <A11yTextInput label="Close Drawer" value={global.closeDrawer} onChange={(v) => setG("closeDrawer", v)} placeholder="Close Drawer" />
-            <A11yTextInput label="Close Resources" value={global.closeResources} onChange={(v) => setG("closeResources", v)} placeholder="Close Resources" />
-            <A11yTextInput label="Drawer" value={global.drawer} onChange={(v) => setG("drawer", v)} placeholder="Top of side drawer" />
-            <A11yTextInput label="Close Popup" value={global.closePopup} onChange={(v) => setG("closePopup", v)} placeholder="Close Popup" />
-            <A11yTextInput label="Next" value={global.next} onChange={(v) => setG("next", v)} placeholder="Next" />
-            <A11yTextInput label="Done" value={global.done} onChange={(v) => setG("done", v)} placeholder="Done" />
-            <A11yTextInput label="Complete" value={global.complete} onChange={(v) => setG("complete", v)} placeholder="Complete" />
-            <A11yTextInput label="Incomplete" value={global.incomplete} onChange={(v) => setG("incomplete", v)} placeholder="Incomplete" />
-            <A11yTextInput label="Incorrect" value={global.incorrect} onChange={(v) => setG("incorrect", v)} placeholder="Incorrect" />
-            <A11yTextInput label="Correct" value={global.correct} onChange={(v) => setG("correct", v)} placeholder="Correct" />
-            <A11yTextInput label="Locked" value={global.locked} onChange={(v) => setG("locked", v)} placeholder="Locked" />
-            <A11yTextInput label="Visited" value={global.visited} onChange={(v) => setG("visited", v)} placeholder="Visited" />
-            <A11yTextInput label="Required" value={global.required} onChange={(v) => setG("required", v)} placeholder="Required" />
-            <A11yTextInput label="Optional" value={global.optional} onChange={(v) => setG("optional", v)} placeholder="Optional" />
-            <A11yTextInput label="Top Of Content Object" value={global.topOfContentObject} onChange={(v) => setG("topOfContentObject", v)} placeholder="-" />
-            <A11yTextInput label="Course" value={global.course} onChange={(v) => setG("course", v)} placeholder="Main menu" />
-            <A11yTextInput label="Menu" value={global.menu} onChange={(v) => setG("menu", v)} placeholder="sub Menu" />
-            <A11yTextInput label="Page" value={global.page} onChange={(v) => setG("page", v)} placeholder="Page" />
-            <A11yTextInput label="Alternative Feedback Title" value={global.alternativeFeedbackTitle} onChange={(v) => setG("alternativeFeedbackTitle", v)} placeholder="Feedback" />
-          </div>
-        </div>
-
-        {/* ── Category: Extensions ── */}
-        <div className="border border-[#e5e7eb] rounded-xl overflow-hidden">
-          <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#e5e7eb]">
-            <A11ySectionHeading>Extensions</A11ySectionHeading>
-          </div>
-          <div className="px-4 py-4 flex flex-col gap-5">
-
-            {/* Resources */}
-            <div>
-              <A11ySubHeading>Resources</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yTextInput label="Aria Region" value={extensions.resourcesAriaRegion} onChange={(v) => setE("resourcesAriaRegion", v)} placeholder="-" />
-                <A11yTextInput label="Resources" value={extensions.resourcesLabel} onChange={(v) => setE("resourcesLabel", v)} placeholder="Additional resources" />
-              </div>
-            </div>
-
-            {/* Trickle */}
-            <div>
-              <A11ySubHeading>Trickle</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yTextInput label="Incomplete Content" value={extensions.trickleIncompleteContent} onChange={(v) => setE("trickleIncompleteContent", v)} placeholder="There is incomplete content above. You must complete this before you can proceed through the course" />
-              </div>
-            </div>
-
-            {/* Bookmarking */}
-            <div>
-              <A11ySubHeading>Bookmarking</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yTextInput label="Resume button text" value={extensions.bookmarkingResumeButtonText} onChange={(v) => setE("bookmarkingResumeButtonText", v)} placeholder="Resume" />
-                <A11yTextInput label="Resume ARIA label" value={extensions.bookmarkingResumeAriaLabel} onChange={(v) => setE("bookmarkingResumeAriaLabel", v)} placeholder="Navigate to your furthest point of progress" />
-              </div>
-            </div>
-
-            {/* Tutor */}
-            <div>
-              <A11ySubHeading>Tutor</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yTextInput label="Hide feedback" value={extensions.tutorHideFeedback} onChange={(v) => setE("tutorHideFeedback", v)} placeholder="Hide feedback" />
-              </div>
-            </div>
-
-            {/* Laerdal Page Level Progress */}
-            <div>
-              <A11ySubHeading>Laerdal Page Level Progress</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yTextInput label="Laerdal Page Level Progress" value={extensions.plpLabel} onChange={(v) => setE("plpLabel", v)} placeholder="Page sections" />
-                <A11yTextInput label="Page Level Progress Indicator Bar" value={extensions.plpIndicatorBar} onChange={(v) => setE("plpIndicatorBar", v)} placeholder="Page progress. ... {{percentageComplete}}%" />
-                <A11yTextInput label="Page Level Progress Menu Bar" value={extensions.plpMenuBar} onChange={(v) => setE("plpMenuBar", v)} placeholder="Page completion {{percentageComplete}}%" />
-                <A11yTextInput label="Page Level Progress End" value={extensions.plpEnd} onChange={(v) => setE("plpEnd", v)} placeholder="You have reached the end of the list of page sections." />
-                <A11yTextInput label="Optional Content" value={extensions.plpOptionalContent} onChange={(v) => setE("plpOptionalContent", v)} placeholder="Optional content" />
-              </div>
-            </div>
-
-            {/* Course Notes */}
-            <div>
-              <A11ySubHeading>Course Notes</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yTextInput label="Show Course notes" value={extensions.courseNotesShow} onChange={(v) => setE("courseNotesShow", v)} placeholder="Course notes" />
-              </div>
-            </div>
-
-            {/* Drawer */}
-            <div>
-              <A11ySubHeading>Drawer</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yNumberInput label="Navigation bar order" value={extensions.drawerNavBarOrder} onChange={(v) => setE("drawerNavBarOrder", v)} placeholder="100" />
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-[#374151]">Navigation tooltip</span>
-                  <CheckboxRow checked={extensions.drawerNavTooltip} onChange={(v) => setE("drawerNavTooltip", v)} label="Checkbox" />
-                </div>
-                <A11yTextInput label="Text" value={extensions.drawerText} onChange={(v) => setE("drawerText", v)} placeholder="-" />
-              </div>
-            </div>
-
-            {/* Skip navigation button */}
-            <div>
-              <A11ySubHeading>Skip navigation button</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yNumberInput label="Navigation bar order" value={extensions.skipNavNavBarOrder} onChange={(v) => setE("skipNavNavBarOrder", v)} placeholder="-100" />
-              </div>
-            </div>
-
-            {/* Back button */}
-            <div>
-              <A11ySubHeading>Back button</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yNumberInput label="Navigation bar order" value={extensions.backNavBarOrder} onChange={(v) => setE("backNavBarOrder", v)} placeholder="0" />
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-[#374151]">Back tooltip</span>
-                  <CheckboxRow checked={extensions.backNavTooltip} onChange={(v) => setE("backNavTooltip", v)} label="Checkbox" />
-                </div>
-                <A11yTextInput label="Text" value={extensions.backText} onChange={(v) => setE("backText", v)} placeholder="-" />
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        {/* ── Category: Components ── */}
-        <div className="border border-[#e5e7eb] rounded-xl overflow-hidden">
-          <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#e5e7eb]">
-            <A11ySectionHeading>Components</A11ySectionHeading>
-          </div>
-          <div className="px-4 py-4 flex flex-col gap-5">
-
-            {/* YouTube */}
-            <div>
-              <A11ySubHeading>YouTube</A11ySubHeading>
-              <div className="grid grid-cols-1 gap-3">
-                <A11yTextInput label="ARIA region" value={components.youtubeAriaRegion} onChange={(v) => setC("youtubeAriaRegion", v)} placeholder="This is a media component which displays a YouTube video. Select the play / pause button to watch it." />
-                <A11yTextInput label="Skip To Transcript" value={components.youtubeSkipToTranscript} onChange={(v) => setC("youtubeSkipToTranscript", v)} placeholder="Skip to transcript" />
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-      </div>
-    </div>
   );
 }
 
 /* ── Tracking & Analytics Panel ── */
 
 interface TrackingState {
-  /* Heading 1 — Tracking */
+  /* Heading 1 - Tracking */
   trackingStandard: "scorm" | "xapi" | "hyperbridge" | "";
 
-  /* Category 1 — Basic Settings */
+  /* Category 1 - Basic Settings */
   submitCompletionOnEveryAttempt: boolean;
   submitScoreToLms: boolean;
 
-  /* Sub-category 1 — Tracking */
+  /* Sub-category 1 - Tracking */
   storeQuestionState: boolean;
   storeQuestionAttemptState: boolean;
   recordInteractions: boolean;
   recordObjectives: boolean;
   shouldCompressData: boolean;
 
-  /* Sub-category 2 — Reporting */
+  /* Sub-category 2 - Reporting */
   trackingSuccessStatus: string;
   assessmentFailureStatus: string;
 
-  /* Category 2 — Advanced Settings */
+  /* Category 2 - Advanced Settings */
   scormVersion: string;
   scormDebugWindow: boolean;
   commitDataOnStatusChange: boolean;
@@ -2514,11 +2026,11 @@ interface TrackingState {
   maxCommitRetries: string;
   commitRetryDelay: string;
 
-  /* Heading 2 — Analytics */
+  /* Heading 2 - Analytics */
   enableAnalytics: boolean;
   analyticsProvider: string;
 
-  /* Advanced Settings — Analytics */
+  /* Advanced Settings - Analytics */
   projectTag: string;
   portfolio: string;
   resourceLinkId: string;
@@ -2551,13 +2063,13 @@ const DEFAULT_TRACKING: TrackingState = {
 
 function TrackingSectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-xs font-semibold uppercase tracking-wider text-[#9ca3af] mb-2 mt-1">{children}</p>
+    <p className="text-xs font-semibold uppercase tracking-wider text-[var(--life-neutral-400)] mb-2 mt-1">{children}</p>
   );
 }
 
 function TrackingSubLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-xs font-semibold text-[#6b7280] mb-2 flex items-center gap-1.5">
+    <p className="text-xs font-semibold text-[var(--life-neutral-600)] mb-2 flex items-center gap-1.5">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="9 18 15 12 9 6" />
       </svg>
@@ -2579,13 +2091,13 @@ function TrackingTextInput({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#374151]">{label}</span>
+      <span className="text-xs font-semibold text-[var(--life-neutral-700)]">{label}</span>
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 text-sm rounded-lg border border-[#e5e7eb] bg-white text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent transition-colors"
+        className="life-field"
       />
     </div>
   );
@@ -2604,21 +2116,18 @@ function TrackingSelect({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#374151]">{label}</span>
+      <span className="text-xs font-semibold text-[var(--life-neutral-700)]">{label}</span>
       <div className="relative">
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-label={label}
-          className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm text-[#111827] bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent pr-8"
+          className="life-field"
         >
           {options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
-        <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
       </div>
     </div>
   );
@@ -2629,7 +2138,7 @@ function AddTagButton({ label, onClick }: { label: string; onClick: () => void }
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#d1d5db] rounded-lg text-[#374151] hover:border-[#2d6fa8] hover:text-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors"
+      className="life-btn life-btn--secondary"
     >
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
@@ -2639,325 +2148,33 @@ function AddTagButton({ label, onClick }: { label: string; onClick: () => void }
   );
 }
 
-function TrackingAnalyticsPanel() {
-  const [cfg, setCfg] = useState<TrackingState>(DEFAULT_TRACKING);
-  const [standards, setStandards] = useState<string[]>([]);
-  const [ecl, setEcl] = useState<string[]>([]);
 
-  function set<K extends keyof TrackingState>(k: K, v: TrackingState[K]) {
-    setCfg((prev) => ({ ...prev, [k]: v }));
-  }
-
-  const TRACKING_STANDARD_OPTIONS: { id: "scorm" | "xapi" | "hyperbridge"; label: string; description: string }[] = [
-    { id: "scorm",       label: "SCORM",       description: "Sharable Content Object Reference Model" },
-    { id: "xapi",        label: "xAPI",        description: "Experience API (Tin Can API)" },
-    { id: "hyperbridge", label: "HyperBridge", description: "Laerdal HyperBridge protocol" },
-  ];
-
-  const SUCCESS_STATUS_OPTIONS = [
-    { value: "passed",     label: "Passed" },
-    { value: "completed",  label: "Completed" },
-    { value: "incomplete", label: "Incomplete" },
-    { value: "failed",     label: "Failed" },
-  ];
-
-  const FAILURE_STATUS_OPTIONS = [
-    { value: "failed",     label: "Failed" },
-    { value: "incomplete", label: "Incomplete" },
-    { value: "unknown",    label: "Unknown" },
-  ];
-
-  const SCORM_VERSION_OPTIONS = [
-    { value: "1.2",  label: "SCORM 1.2" },
-    { value: "2004", label: "SCORM 2004" },
-  ];
-
-  const ANALYTICS_PROVIDER_OPTIONS = [
-    { value: "google",  label: "Google Analytics" },
-    { value: "adobe",   label: "Adobe Analytics" },
-    { value: "matomo",  label: "Matomo" },
-    { value: "segment", label: "Segment" },
-  ];
-
-  return (
-    <div className="max-w-2xl w-full">
-      <div className="mb-6">
-        <h2 className="text-xl font-bold text-[#111827]">Tracking &amp; Analytics</h2>
-        <p className="text-sm text-[#6b7280] mt-0.5">Configure LMS tracking standards and analytics integrations for this course.</p>
-      </div>
-
-      <div className="flex flex-col gap-4">
-
-        {/* ══════════════════════════════════════════════
-            HEADING 1 — Tracking (Accordion)
-        ══════════════════════════════════════════════ */}
-        <Accordion
-          defaultOpen
-          title="Tracking"
-          icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
-            </svg>
-          }
-        >
-          {/* Standard picker */}
-          <div className="mt-3">
-            <p className="text-xs text-[#6b7280] mb-3">Choose the basic tracking standard for the course</p>
-            <div className="flex flex-col gap-1.5">
-              {TRACKING_STANDARD_OPTIONS.map((opt) => (
-                <label
-                  key={opt.id}
-                  className={`flex items-start gap-3 py-2.5 px-3 rounded-lg border cursor-pointer transition-colors ${
-                    cfg.trackingStandard === opt.id
-                      ? "border-[#2d6fa8] bg-[#f0f7ff]"
-                      : "border-[#e5e7eb] hover:border-[#93c5fd] hover:bg-[#f9fafb]"
-                  }`}
-                >
-                  <div
-                    className={`mt-0.5 w-4 h-4 rounded-full shrink-0 border-2 flex items-center justify-center transition-colors ${
-                      cfg.trackingStandard === opt.id ? "border-[#2d6fa8]" : "border-[#d1d5db]"
-                    }`}
-                    onClick={() => set("trackingStandard", opt.id)}
-                  >
-                    {cfg.trackingStandard === opt.id && (
-                      <div className="w-2 h-2 rounded-full bg-[#2d6fa8]" />
-                    )}
-                  </div>
-                  <div onClick={() => set("trackingStandard", opt.id)}>
-                    <p className="text-sm font-semibold text-[#111827]">{opt.label}</p>
-                    <p className="text-xs text-[#6b7280]">{opt.description}</p>
-                  </div>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {/* ── Category 1 — Basic Settings ── */}
-          <div className="mt-5">
-            <TrackingSectionLabel>Basic Settings</TrackingSectionLabel>
-            <div className="flex flex-col gap-0.5">
-              <CheckboxRow
-                checked={cfg.submitCompletionOnEveryAttempt}
-                onChange={(v) => set("submitCompletionOnEveryAttempt", v)}
-                label="Submit completion on every assessment attempt"
-              />
-              <CheckboxRow
-                checked={cfg.submitScoreToLms}
-                onChange={(v) => set("submitScoreToLms", v)}
-                label="Submit score to LMS"
-              />
-            </div>
-          </div>
-
-          {/* ── Sub-category 1 — Tracking ── */}
-          <div className="mt-4 ml-4 pl-3 border-l-2 border-[#e5e7eb]">
-            <TrackingSubLabel>Tracking</TrackingSubLabel>
-            <div className="flex flex-col gap-0.5">
-              <CheckboxRow checked={cfg.storeQuestionState} onChange={(v) => set("storeQuestionState", v)} label="Store question state" />
-              <CheckboxRow checked={cfg.storeQuestionAttemptState} onChange={(v) => set("storeQuestionAttemptState", v)} label="Store question attempt state" />
-              <CheckboxRow checked={cfg.recordInteractions} onChange={(v) => set("recordInteractions", v)} label="Record interactions" />
-              <CheckboxRow checked={cfg.recordObjectives} onChange={(v) => set("recordObjectives", v)} label="Record objectives" />
-              <CheckboxRow checked={cfg.shouldCompressData} onChange={(v) => set("shouldCompressData", v)} label="Should compress data" />
-            </div>
-          </div>
-
-          {/* ── Sub-category 2 — Reporting ── */}
-          <div className="mt-4 ml-4 pl-3 border-l-2 border-[#e5e7eb]">
-            <TrackingSubLabel>Reporting</TrackingSubLabel>
-            <div className="flex flex-col gap-3">
-              <TrackingSelect
-                label="Tracking success status"
-                value={cfg.trackingSuccessStatus}
-                options={SUCCESS_STATUS_OPTIONS}
-                onChange={(v) => set("trackingSuccessStatus", v)}
-              />
-              <TrackingSelect
-                label="Assessment failure status"
-                value={cfg.assessmentFailureStatus}
-                options={FAILURE_STATUS_OPTIONS}
-                onChange={(v) => set("assessmentFailureStatus", v)}
-              />
-            </div>
-          </div>
-
-          {/* ── Category 2 — Advanced Settings ── */}
-          <div className="mt-5">
-            <TrackingSectionLabel>Advanced Settings</TrackingSectionLabel>
-            <div className="flex flex-col gap-3">
-              <TrackingSelect
-                label="SCORM version"
-                value={cfg.scormVersion}
-                options={SCORM_VERSION_OPTIONS}
-                onChange={(v) => set("scormVersion", v)}
-              />
-              <CheckboxRow checked={cfg.scormDebugWindow} onChange={(v) => set("scormDebugWindow", v)} label="SCORM debug window" />
-              <CheckboxRow checked={cfg.commitDataOnStatusChange} onChange={(v) => set("commitDataOnStatusChange", v)} label="Commit data on status change" />
-              <CheckboxRow checked={cfg.commitDataOnAnyChange} onChange={(v) => set("commitDataOnAnyChange", v)} label="Commit data on any change" />
-              <TrackingTextInput
-                label="Frequency (mins) of automatic commits"
-                value={cfg.commitFrequencyMins}
-                onChange={(v) => set("commitFrequencyMins", v)}
-                placeholder="e.g. 5"
-              />
-              <TrackingTextInput
-                label="Maximum number of commit retries"
-                value={cfg.maxCommitRetries}
-                onChange={(v) => set("maxCommitRetries", v)}
-                placeholder="e.g. 3"
-              />
-              <TrackingTextInput
-                label="Commit retry delay"
-                value={cfg.commitRetryDelay}
-                onChange={(v) => set("commitRetryDelay", v)}
-                placeholder="e.g. 2000"
-              />
-            </div>
-          </div>
-        </Accordion>
-
-        {/* ══════════════════════════════════════════════
-            HEADING 2 — Analytics (Accordion)
-        ══════════════════════════════════════════════ */}
-        <Accordion
-          title="Analytics"
-          icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
-            </svg>
-          }
-        >
-          <div className="mt-3 flex flex-col gap-3">
-            <CheckboxRow
-              checked={cfg.enableAnalytics}
-              onChange={(v) => set("enableAnalytics", v)}
-              label="Enable Analytics"
-            />
-
-            {cfg.enableAnalytics && (
-              <TrackingSelect
-                label="Analytics provider"
-                value={cfg.analyticsProvider}
-                options={ANALYTICS_PROVIDER_OPTIONS}
-                onChange={(v) => set("analyticsProvider", v)}
-              />
-            )}
-          </div>
-
-          {/* Advanced Settings */}
-          <div className="mt-5">
-            <TrackingSectionLabel>Advanced Settings</TrackingSectionLabel>
-            <div className="flex flex-col gap-3">
-              <TrackingTextInput
-                label="Project tag"
-                value={cfg.projectTag}
-                onChange={(v) => set("projectTag", v)}
-                placeholder="Enter project tag"
-              />
-              <TrackingTextInput
-                label="Portfolio"
-                value={cfg.portfolio}
-                onChange={(v) => set("portfolio", v)}
-                placeholder="Enter portfolio"
-              />
-              <TrackingTextInput
-                label="Resource Link ID"
-                value={cfg.resourceLinkId}
-                onChange={(v) => set("resourceLinkId", v)}
-                placeholder="Enter resource link ID"
-              />
-
-              {/* Standard */}
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#374151]">Standard</span>
-                <div className="flex flex-wrap gap-2">
-                  {standards.map((s, i) => (
-                    <span key={i} className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full bg-[#dbeeff] text-[#2d6fa8] font-medium">
-                      {s}
-                      <button
-                        type="button"
-                        onClick={() => setStandards((prev) => prev.filter((_, idx) => idx !== i))}
-                        className="hover:text-[#1a4f7a]"
-                        aria-label={`Remove ${s}`}
-                      >
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                        </svg>
-                      </button>
-                    </span>
-                  ))}
-                  <AddTagButton
-                    label="Add"
-                    onClick={() => {
-                      const val = window.prompt("Enter standard value:");
-                      if (val?.trim()) setStandards((prev) => [...prev, val.trim()]);
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* ECL */}
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#374151]">ECL (e-Course Library)</span>
-                <div className="flex flex-wrap gap-2">
-                  {ecl.map((s, i) => (
-                    <span key={i} className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full bg-[#f0fdf4] text-[#16a34a] border border-[#bbf7d0] font-medium">
-                      {s}
-                      <button
-                        type="button"
-                        onClick={() => setEcl((prev) => prev.filter((_, idx) => idx !== i))}
-                        className="hover:text-[#15803d]"
-                        aria-label={`Remove ${s}`}
-                      >
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                        </svg>
-                      </button>
-                    </span>
-                  ))}
-                  <AddTagButton
-                    label="Add"
-                    onClick={() => {
-                      const val = window.prompt("Enter ECL value:");
-                      if (val?.trim()) setEcl((prev) => [...prev, val.trim()]);
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </Accordion>
-
-      </div>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════
+/* ---------------------------------------------------------------
    COMPLETION & PROGRESS PANEL
-   ═══════════════════════════════════════════════════════════════ */
+   --------------------------------------------------------------- */
 
 /* shared primitives re-used across sub-sections */
 function CpSectionHeading({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="text-base font-bold text-[#111827] mb-0.5">{children}</h2>
+    <h2 className="text-base font-bold text-[var(--life-neutral-850)] mb-0.5">{children}</h2>
   );
 }
 
 function CpSubHeading({ children }: { children: React.ReactNode }) {
   return (
-    <h3 className="text-sm font-semibold text-[#374151] mb-3">{children}</h3>
+    <h3 className="text-sm font-semibold text-[var(--life-neutral-700)] mb-3">{children}</h3>
   );
 }
 
 function CpDivider() {
-  return <div className="border-t border-[#f3f4f6] my-6" />;
+  return <div className="border-t border-[var(--life-neutral-050)] my-6" />;
 }
 
 function CpFieldLabel({ children, hint }: { children: React.ReactNode; hint?: string }) {
   return (
     <div className="mb-1.5">
-      <span className="text-xs font-semibold text-[#374151]">{children}</span>
-      {hint && <p className="text-xs text-[#6b7280] mt-0.5">{hint}</p>}
+      <span className="text-xs font-semibold text-[var(--life-neutral-700)]">{children}</span>
+      {hint && <p className="text-xs text-[var(--life-neutral-600)] mt-0.5">{hint}</p>}
     </div>
   );
 }
@@ -2975,7 +2192,7 @@ function CpTextInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 text-sm rounded-lg border border-[#e5e7eb] bg-white text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent transition-colors"
+        className="life-field"
       />
     </div>
   );
@@ -2995,13 +2212,10 @@ function CpSelect<T extends string>({
           onChange={(e) => onChange(e.target.value as T)}
           title={label}
           aria-label={label}
-          className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2.5 text-sm text-[#111827] bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent pr-8"
+          className="life-field"
         >
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-        <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
       </div>
     </div>
   );
@@ -3014,22 +2228,14 @@ function CpToggle({
 }) {
   return (
     <label className="flex items-center justify-between gap-4 py-2.5 cursor-pointer group">
-      <span className="text-sm text-[#374151] leading-snug">{label}</span>
+      <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{label}</span>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2d6fa8] ${
-          checked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "bg-[#e5e7eb] border-[#e5e7eb]"
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ${
-            checked ? "translate-x-5" : "translate-x-0.5"
-          }`}
+        className="life-switch"
         />
-      </button>
     </label>
   );
 }
@@ -3046,16 +2252,16 @@ function CpRadioGroup<T extends string>({
         {options.map((opt) => {
           const sel = value === opt.value;
           return (
-            <label key={opt.value} className="flex items-center gap-3 py-2 px-2 rounded-lg cursor-pointer hover:bg-[#f9fafb] transition-colors">
+            <label key={opt.value} className="flex items-center gap-3 py-2 px-2 rounded-lg cursor-pointer hover:bg-[var(--life-neutral-020)] transition-colors">
               <div
                 onClick={() => onChange(opt.value)}
                 className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                  sel ? "border-[#2d6fa8] bg-white" : "border-[#d1d5db] bg-white"
+                  sel ? "border-[var(--life-primary-500)] bg-white" : "border-[var(--life-neutral-200)] bg-white"
                 }`}
               >
-                {sel && <div className="w-2 h-2 rounded-full bg-[#2d6fa8]" />}
+                {sel && <div className="w-2 h-2 rounded-full bg-[var(--life-primary-500)]" />}
               </div>
-              <span className="text-sm text-[#374151]">{opt.label}</span>
+              <span className="text-sm text-[var(--life-neutral-700)]">{opt.label}</span>
             </label>
           );
         })}
@@ -3079,11 +2285,11 @@ function CpCheckboxMulti({
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <label key={opt.value} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer hover:bg-[#f9fafb] transition-colors group">
+            <label key={opt.value} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer hover:bg-[var(--life-neutral-020)] transition-colors group">
               <div
                 onClick={() => toggle(opt.value)}
                 className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                  checked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "border-[#d1d5db] bg-white group-hover:border-[#93c5fd]"
+                  checked ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
                 }`}
               >
                 {checked && (
@@ -3092,7 +2298,7 @@ function CpCheckboxMulti({
                   </svg>
                 )}
               </div>
-              <span className="text-sm text-[#374151] leading-snug">{opt.label}</span>
+              <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{opt.label}</span>
             </label>
           );
         })}
@@ -3103,7 +2309,7 @@ function CpCheckboxMulti({
 
 function CpInfoNote({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg bg-[#f0f7ff] border border-[#bfdbfe] px-3 py-2.5 text-xs text-[#1e40af]">
+    <div className="flex items-start gap-2 rounded-lg bg-[var(--life-primary-020)] border border-[#bfdbfe] px-3 py-2.5 text-xs text-[#1e40af]">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0">
         <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
       </svg>
@@ -3118,15 +2324,15 @@ type ProgressType = "pages" | "questions";
 type ProgressFormat = "bar" | "stepper" | "percentage";
 
 interface CompletionProgressState {
-  /* 1 – Completion Rules */
+  /* 1 - Completion Rules */
   pageCompletionRule: "all-content" | "required-interaction";
   courseCompletionRule: "all-content" | "assessment";
 
-  /* 2 – Completion Feedback */
+  /* 2 - Completion Feedback */
   notifierLine1: string;
   notifierLine2: string;
 
-  /* 3 – Resume & Bookmarking */
+  /* 3 - Resume & Bookmarking */
   bookmarkingEnabled: boolean;
   bookmarkingLevel: BookmarkLocation;
   bookmarkingReturn: BookmarkReturn;
@@ -3134,12 +2340,12 @@ interface CompletionProgressState {
   resumeTitle: string;
   resumeMessage: string;
 
-  /* 4 – Progress Indicators */
+  /* 4 - Progress Indicators */
   progressIndicators: string[];
   progressType: ProgressType;
   progressFormat: ProgressFormat;
 
-  /* 5 – Time Estimate */
+  /* 5 - Time Estimate */
   timeIconClass: string;
   timeTextBefore: string;
   timeTextAfter: string;
@@ -3174,24 +2380,24 @@ function CompletionProgressPanel() {
   return (
     <div className="max-w-2xl w-full">
 
-      {/* ── Page header ── */}
+      {/* -- Page header -- */}
       <div className="mb-6">
-        <h2 className="text-xl font-bold text-[#111827]">Completion &amp; Progress</h2>
-        <p className="text-sm text-[#6b7280] mt-0.5">Configure how course and page completion is tracked and displayed to learners.</p>
+        <h2 className="text-xl font-bold text-[var(--life-neutral-850)]">Completion &amp; Progress</h2>
+        <p className="text-sm text-[var(--life-neutral-600)] mt-0.5">Configure how course and page completion is tracked and displayed to learners.</p>
       </div>
 
-      {/* ════════════════════════════════════
-          H1 — COMPLETION RULES
-      ════════════════════════════════════ */}
+      {/* ------------------------------------
+          H1 - COMPLETION RULES
+      ------------------------------------ */}
       <section>
         <CpSectionHeading>Completion Rules</CpSectionHeading>
-        <p className="text-sm text-[#6b7280] mb-5">Define what counts as a completed page and a completed course.</p>
+        <p className="text-sm text-[var(--life-neutral-600)] mb-5">Define what counts as a completed page and a completed course.</p>
 
         {/* Page Completion */}
-        <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden mb-4">
-          <div className="px-4 py-3 border-b border-[#f3f4f6] bg-[#f9fafb]">
+        <div className="rounded-xl border border-[var(--life-neutral-100)] bg-white overflow-hidden mb-4">
+          <div className="px-4 py-3 border-b border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
             <CpSubHeading>Page Completion</CpSubHeading>
-            <p className="text-xs text-[#6b7280] -mt-2">Complete page when:</p>
+            <p className="text-xs text-[var(--life-neutral-600)] -mt-2">Complete page when:</p>
           </div>
           <div className="px-4 py-3">
             <CpRadioGroup<"all-content" | "required-interaction">
@@ -3206,10 +2412,10 @@ function CompletionProgressPanel() {
         </div>
 
         {/* Course Completion */}
-        <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#f3f4f6] bg-[#f9fafb]">
+        <div className="rounded-xl border border-[var(--life-neutral-100)] bg-white overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
             <CpSubHeading>Course Completion</CpSubHeading>
-            <p className="text-xs text-[#6b7280] -mt-2">Complete course when:</p>
+            <p className="text-xs text-[var(--life-neutral-600)] -mt-2">Complete course when:</p>
           </div>
           <div className="px-4 py-3">
             <CpRadioGroup<"all-content" | "assessment">
@@ -3226,17 +2432,17 @@ function CompletionProgressPanel() {
 
       <CpDivider />
 
-      {/* ════════════════════════════════════
-          H2 — COMPLETION FEEDBACK
-      ════════════════════════════════════ */}
+      {/* ------------------------------------
+          H2 - COMPLETION FEEDBACK
+      ------------------------------------ */}
       <section>
         <CpSectionHeading>Completion Feedback</CpSectionHeading>
-        <p className="text-sm text-[#6b7280] mb-5">Customise the message shown to learners when they complete the course.</p>
+        <p className="text-sm text-[var(--life-neutral-600)] mb-5">Customise the message shown to learners when they complete the course.</p>
 
-        <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#f3f4f6] bg-[#f9fafb]">
+        <div className="rounded-xl border border-[var(--life-neutral-100)] bg-white overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
             <CpSubHeading>Completion Notifier</CpSubHeading>
-            <p className="text-xs text-[#6b7280] -mt-2">Message for the course completion notifier</p>
+            <p className="text-xs text-[var(--life-neutral-600)] -mt-2">Message for the course completion notifier</p>
           </div>
           <div className="px-4 py-4 flex flex-col gap-4">
             <CpTextInput
@@ -3257,16 +2463,16 @@ function CompletionProgressPanel() {
 
       <CpDivider />
 
-      {/* ════════════════════════════════════
-          H3 — RESUME & BOOKMARKING
-      ════════════════════════════════════ */}
+      {/* ------------------------------------
+          H3 - RESUME & BOOKMARKING
+      ------------------------------------ */}
       <section>
         <CpSectionHeading>Resume and Bookmarking</CpSectionHeading>
-        <p className="text-sm text-[#6b7280] mb-5">Control where learners return to when they re-enter the course.</p>
+        <p className="text-sm text-[var(--life-neutral-600)] mb-5">Control where learners return to when they re-enter the course.</p>
 
         {/* Bookmarking */}
-        <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden mb-4">
-          <div className="px-4 py-3 border-b border-[#f3f4f6] bg-[#f9fafb]">
+        <div className="rounded-xl border border-[var(--life-neutral-100)] bg-white overflow-hidden mb-4">
+          <div className="px-4 py-3 border-b border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
             <CpToggle
               label="Enable Bookmarking"
               checked={cfg.bookmarkingEnabled}
@@ -3289,7 +2495,7 @@ function CompletionProgressPanel() {
               <CpInfoNote>Bookmarking done at component level will be the most accurate.</CpInfoNote>
 
               <CpSelect<BookmarkReturn>
-                label="Bookmarking location — learner is taken back to"
+                label="Bookmarking location - learner is taken back to"
                 hint="Location: where the learner is returned on re-entry"
                 value={cfg.bookmarkingReturn}
                 onChange={(v) => set("bookmarkingReturn", v)}
@@ -3306,8 +2512,8 @@ function CompletionProgressPanel() {
         </div>
 
         {/* Resume */}
-        <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#f3f4f6] bg-[#f9fafb]">
+        <div className="rounded-xl border border-[var(--life-neutral-100)] bg-white overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
             <CpToggle
               label="Enable Resume"
               checked={cfg.resumeEnabled}
@@ -3336,17 +2542,17 @@ function CompletionProgressPanel() {
 
       <CpDivider />
 
-      {/* ════════════════════════════════════
-          H3 — PROGRESS INDICATORS
-      ════════════════════════════════════ */}
+      {/* ------------------------------------
+          H3 - PROGRESS INDICATORS
+      ------------------------------------ */}
       <section>
         <CpSectionHeading>Progress Indicators</CpSectionHeading>
-        <p className="text-sm text-[#6b7280] mb-5">Choose which progress elements are visible to learners.</p>
+        <p className="text-sm text-[var(--life-neutral-600)] mb-5">Choose which progress elements are visible to learners.</p>
 
-        <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden mb-4">
-          <div className="px-4 py-3 border-b border-[#f3f4f6] bg-[#f9fafb]">
-            <span className="text-xs font-semibold text-[#374151]">Show progress indicators</span>
-            <p className="text-xs text-[#6b7280] mt-0.5">Select all that apply</p>
+        <div className="rounded-xl border border-[var(--life-neutral-100)] bg-white overflow-hidden mb-4">
+          <div className="px-4 py-3 border-b border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
+            <span className="text-xs font-semibold text-[var(--life-neutral-700)]">Show progress indicators</span>
+            <p className="text-xs text-[var(--life-neutral-600)] mt-0.5">Select all that apply</p>
           </div>
           <div className="px-4 py-3">
             <CpCheckboxMulti
@@ -3388,14 +2594,14 @@ function CompletionProgressPanel() {
 
       <CpDivider />
 
-      {/* ════════════════════════════════════
-          H4 — TIME ESTIMATE
-      ════════════════════════════════════ */}
+      {/* ------------------------------------
+          H4 - TIME ESTIMATE
+      ------------------------------------ */}
       <section>
         <CpSectionHeading>Time Estimate</CpSectionHeading>
-        <p className="text-sm text-[#6b7280] mb-5">Configure the time estimate display shown to learners.</p>
+        <p className="text-sm text-[var(--life-neutral-600)] mb-5">Configure the time estimate display shown to learners.</p>
 
-        <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden">
+        <div className="rounded-xl border border-[var(--life-neutral-100)] bg-white overflow-hidden">
           <div className="px-4 py-4 flex flex-col gap-4">
             <CpTextInput
               label="Icon class"
@@ -3425,14 +2631,14 @@ function CompletionProgressPanel() {
         </div>
 
         {/* Live preview chip */}
-        <div className="mt-4 flex items-center gap-2 px-4 py-3 rounded-xl bg-[#f9fafb] border border-[#e5e7eb]">
+        <div className="mt-4 flex items-center gap-2 px-4 py-3 rounded-xl bg-[var(--life-neutral-020)] border border-[var(--life-neutral-100)]">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
           </svg>
-          <span className="text-xs text-[#374151]">
+          <span className="text-xs text-[var(--life-neutral-700)]">
             <span className="font-medium">{cfg.timeTextBefore || "Remaining time to complete module"}</span>
             {" "}
-            <span className="text-[#2d6fa8] font-semibold">15</span>
+            <span className="text-[var(--life-primary-500)] font-semibold">15</span>
             {" "}
             {cfg.timeTextAfter || "minutes"}
           </span>
@@ -3445,2020 +2651,77 @@ function CompletionProgressPanel() {
   );
 }
 
-/* ─────────────────────────────────────────────────────────────
-   LEARNER EXPERIENCE PANEL — Learning Resources accordion
-   ───────────────────────────────────────────────────────────── */
-
-type ResourceFormat = "document" | "media" | "link" | "custom";
-
-interface LearningResource {
-  id: string;
-  format: ResourceFormat;
-  forceDownload: boolean;
-  title: string;
-  fileName: string;
-  description: string;
-  sourceType: "asset" | "url";
-  assetValue: string;
-  urlValue: string;
-  displayOnEveryPage: boolean;
-}
-
-interface LearningResourcesState {
-  enabled: boolean;
-  sectionTitle: string;
-  description: string;
-  resources: LearningResource[];
-}
-
-const RESOURCE_FORMAT_OPTIONS: { value: ResourceFormat; label: string }[] = [
-  { value: "document", label: "Document" },
-  { value: "media",    label: "Media" },
-  { value: "link",     label: "Link" },
-  { value: "custom",   label: "Custom" },
-];
-
-function newResource(): LearningResource {
-  return {
-    id: Math.random().toString(36).slice(2),
-    format: "document",
-    forceDownload: false,
-    title: "",
-    fileName: "",
-    description: "",
-    sourceType: "asset",
-    assetValue: "",
-    urlValue: "",
-    displayOnEveryPage: false,
-  };
-}
-
-/* small helpers */
-function LrToggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <label className="flex items-center gap-2 cursor-pointer select-none">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative w-9 h-5 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2d6fa8] ${checked ? "bg-[#2d6fa8]" : "bg-[#d1d5db]"}`}
-      >
-        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-150 ${checked ? "translate-x-4" : ""}`} />
-      </button>
-      <span className="text-sm text-[#374151]">{label}</span>
-    </label>
-  );
-}
-
-function LrField({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-semibold text-[#374151]">{label}</label>
-      {children}
-    </div>
-  );
-}
-
-const LR_INPUT = "w-full px-3 py-2 text-sm rounded-lg border border-[#e5e7eb] bg-white text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent";
-const LR_TEXTAREA = `${LR_INPUT} resize-none`;
-
-/* Add Resource modal/drawer */
-function AddResourceDialog({
-  initial,
-  onAdd,
-  onCancel,
-}: {
-  initial?: LearningResource;
-  onAdd: (r: LearningResource) => void;
-  onCancel: () => void;
-}) {
-  const [res, setRes] = useState<LearningResource>(initial ?? newResource());
-  const set = <K extends keyof LearningResource>(k: K, v: LearningResource[K]) =>
-    setRes((prev) => ({ ...prev, [k]: v }));
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 flex flex-col max-h-[90vh] overflow-hidden">
-        {/* header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#f3f4f6] shrink-0">
-          <h3 className="text-base font-bold text-[#111827]">Add Resource</h3>
-          <button type="button" onClick={onCancel} className="p-1.5 rounded-lg text-[#6b7280] hover:bg-[#f3f4f6] transition-colors">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-
-        {/* body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-
-          {/* Resource Format */}
-          <LrField label="Resource Format">
-            <div className="relative">
-              <select
-                value={res.format}
-                onChange={(e) => set("format", e.target.value as ResourceFormat)}
-                aria-label="Resource Format"
-                className={`${LR_INPUT} appearance-none pr-8`}
-              >
-                {RESOURCE_FORMAT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-              <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-            </div>
-          </LrField>
-
-          {/* Force Download */}
-          <LrToggle
-            checked={res.forceDownload}
-            onChange={(v) => set("forceDownload", v)}
-            label="Force download"
-          />
-
-          {/* Title */}
-          <LrField label="Title">
-            <input
-              type="text"
-              value={res.title}
-              onChange={(e) => set("title", e.target.value)}
-              placeholder="Enter resource title"
-              className={LR_INPUT}
-            />
-          </LrField>
-
-          {/* File Name */}
-          <LrField label="File Name">
-            <input
-              type="text"
-              value={res.fileName}
-              onChange={(e) => set("fileName", e.target.value)}
-              placeholder="Enter file name"
-              className={LR_INPUT}
-            />
-          </LrField>
-
-          {/* Description */}
-          <LrField label="Description">
-            <textarea
-              value={res.description}
-              onChange={(e) => set("description", e.target.value)}
-              placeholder="Enter resource description"
-              rows={3}
-              className={LR_TEXTAREA}
-            />
-          </LrField>
-
-          {/* Source — asset vs URL tabs */}
-          <LrField label="Source">
-            <div className="flex rounded-lg border border-[#e5e7eb] overflow-hidden mb-2">
-              {(["asset", "url"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => set("sourceType", t)}
-                  className={`flex-1 py-2 text-xs font-medium transition-colors ${
-                    res.sourceType === t ? "bg-[#2d6fa8] text-white" : "bg-white text-[#6b7280] hover:bg-[#f9fafb]"
-                  }`}
-                >
-                  {t === "asset" ? "Select from Asset" : "URL"}
-                </button>
-              ))}
-            </div>
-            {res.sourceType === "asset" ? (
-              <button
-                type="button"
-                className="w-full flex items-center justify-center gap-2 border-2 border-dashed border-[#d1d5db] rounded-xl py-4 text-sm text-[#6b7280] hover:border-[#2d6fa8] hover:text-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
-                </svg>
-                {res.assetValue ? res.assetValue : "Browse assets…"}
-              </button>
-            ) : (
-              <input
-                type="url"
-                value={res.urlValue}
-                onChange={(e) => set("urlValue", e.target.value)}
-                placeholder="https://example.com/resource"
-                className={LR_INPUT}
-              />
-            )}
-          </LrField>
-
-          {/* Display on every page */}
-          <LrToggle
-            checked={res.displayOnEveryPage}
-            onChange={(v) => set("displayOnEveryPage", v)}
-            label="Is display on every page?"
-          />
-        </div>
-
-        {/* footer */}
-        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-[#f3f4f6] shrink-0 bg-[#f9fafb]">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-4 py-2 text-sm font-medium text-[#374151] bg-white border border-[#e5e7eb] rounded-lg hover:bg-[#f3f4f6] transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => onAdd(res)}
-            className="px-4 py-2 text-sm font-semibold text-white bg-[#2d6fa8] hover:bg-[#245c8f] rounded-lg transition-colors"
-          >
-            Add
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* Resource format icon */
-function ResourceFormatIcon({ format }: { format: ResourceFormat }) {
-  if (format === "document") return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-    </svg>
-  );
-  if (format === "media") return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
-    </svg>
-  );
-  if (format === "link") return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-    </svg>
-  );
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-    </svg>
-  );
-}
-
-/* ── Course Feedback types ── */
-type CourseFeedbackOption = "autoOpen" | "hideAfterSubmit";
-
-interface CourseFeedbackState {
-  enabled: boolean;
-  options: CourseFeedbackOption[];
-  buttonText: string;
-  widgetTitle: string;
-  highestRatingLabel: string;
-  lowestRatingLabel: string;
-  commentTitle: string;
-  commentPlaceholder: string;
-  thankYouMessage: string;
-}
-
-const COURSE_FEEDBACK_OPTIONS: { value: CourseFeedbackOption; label: string }[] = [
-  { value: "autoOpen",        label: "Auto-open on course complete" },
-  { value: "hideAfterSubmit", label: "Hide button after submission" },
-];
-
-/* ── Ask AI Tutor types ── */
-type AiTutorCapability = "allPages" | "answerFromContent" | "useLearnerNotes" | "stepByStep";
-type AiTutorKnowledge  = "concise" | "detailed";
-type AiTutorControl    = "drawer" | "floating";
-
-interface AiTutorDocument {
-  id: string;
-  name: string;
-}
-
-interface AiTutorState {
-  enabled: boolean;
-  title: string;
-  availability: string;
-  capabilities: AiTutorCapability[];
-  knowledge: AiTutorKnowledge;
-  documents: AiTutorDocument[];
-  control: AiTutorControl;
-  promptPlaceholder: string;
-}
-
-const AI_TUTOR_CAPABILITIES: { value: AiTutorCapability; label: string }[] = [
-  { value: "allPages",          label: "Available on all pages" },
-  { value: "answerFromContent", label: "Answer question from course content" },
-  { value: "useLearnerNotes",   label: "Use learner notes" },
-  { value: "stepByStep",        label: "Provide step-by-step guidance" },
-];
-
-const AI_TUTOR_KNOWLEDGE_OPTIONS: { value: AiTutorKnowledge; label: string }[] = [
-  { value: "concise",  label: "Concise" },
-  { value: "detailed", label: "Detailed" },
-];
-
-const AI_TUTOR_CONTROL_OPTIONS: { value: AiTutorControl; label: string }[] = [
-  { value: "drawer",   label: "Drawer" },
-  { value: "floating", label: "Floating button" },
-];
-
-/* ── Learner Notes types ── */
-type NotesAvailability = "all" | "selected";
-type NotesFeature = "create" | "upload" | "download" | "search";
-
-interface LearnerNotesState {
-  enabled: boolean;
-  sectionTitle: string;
-  helperText: string;
-  availability: NotesAvailability;
-  features: NotesFeature[];
-  editorPlaceholder: string;
-}
-
-const NOTES_AVAILABILITY_OPTIONS: { value: NotesAvailability; label: string }[] = [
-  { value: "all",      label: "Available on all pages" },
-  { value: "selected", label: "Only on selected pages" },
-];
-
-const NOTES_FEATURES: { value: NotesFeature; label: string }[] = [
-  { value: "create",   label: "Allow note creation" },
-  { value: "upload",   label: "Allow file upload" },
-  { value: "download", label: "Allow download / export" },
-  { value: "search",   label: "Enable search" },
-];
-
-/* ── Learner Search types ── */
-type SearchMatchRule =
-  | "begins"
-  | "contains"
-  | "equals"
-  | "startsWith";
-
-type SearchFeature = "highlight" | "showKeywords";
-type SearchResultPreview = "short" | "medium" | "long";
-
-interface LearnerSearchState {
-  enabled: boolean;
-  sectionTitle: string;
-  helperText: string;
-  matchRules: SearchMatchRule[];
-  features: SearchFeature[];
-  resultPreview: SearchResultPreview;
-  searchPlaceholder: string;
-  noResultMessage: string;
-  loadingMessage: string;
-}
-
-const SEARCH_MATCH_RULES: { value: SearchMatchRule; label: string }[] = [
-  { value: "begins",     label: "A word in the content begins the search phrase word" },
-  { value: "contains",   label: "A word in the content contains the search phrase word" },
-  { value: "equals",     label: "A word in the content equals the search phrase word" },
-  { value: "startsWith", label: "A word in the content starts with the search phrase word" },
-];
-
-const SEARCH_FEATURES: { value: SearchFeature; label: string }[] = [
-  { value: "highlight",    label: "Highlight search terms in result" },
-  { value: "showKeywords", label: "Show matching keywords" },
-];
-
-const SEARCH_RESULT_PREVIEW_OPTIONS: { value: SearchResultPreview; label: string }[] = [
-  { value: "short",  label: "Short" },
-  { value: "medium", label: "Medium" },
-  { value: "long",   label: "Long" },
-];
-
-/* shared multi-select checkbox list */
-function LrCheckList<T extends string>({
-  options,
-  selected,
-  onChange,
-}: {
-  options: { value: T; label: string }[];
-  selected: T[];
-  onChange: (v: T[]) => void;
-}) {
-  function toggle(val: T) {
-    onChange(
-      selected.includes(val)
-        ? selected.filter((s) => s !== val)
-        : [...selected, val],
-    );
-  }
-  return (
-    <div className="space-y-1">
-      {options.map(({ value, label }) => {
-        const checked = selected.includes(value);
-        return (
-          <label
-            key={value}
-            className="flex items-start gap-3 py-2 px-2 rounded-lg hover:bg-[#f9fafb] cursor-pointer group"
-          >
-            <div
-              onClick={() => toggle(value)}
-              className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                checked
-                  ? "bg-[#2d6fa8] border-[#2d6fa8]"
-                  : "border-[#d1d5db] bg-white group-hover:border-[#93c5fd]"
-              }`}
-            >
-              {checked && (
-                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-              )}
-            </div>
-            <span className="text-sm text-[#374151] leading-snug">{label}</span>
-          </label>
-        );
-      })}
-    </div>
-  );
-}
-
-/* shared single-select radio list */
-function LrRadioList<T extends string>({
-  options,
-  selected,
-  onChange,
-}: {
-  options: { value: T; label: string }[];
-  selected: T;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="flex items-center gap-3 flex-wrap">
-      {options.map(({ value, label }) => {
-        const active = selected === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            onClick={() => onChange(value)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${
-              active
-                ? "bg-[#2d6fa8] border-[#2d6fa8] text-white"
-                : "bg-white border-[#e5e7eb] text-[#374151] hover:border-[#93c5fd] hover:bg-[#f0f7ff]"
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/* reusable accordion shell used by both Learning Resources and Learner Search */
-function LeAccordion({
-  open,
-  onToggle,
-  icon,
-  title,
-  children,
-}: {
-  open: boolean;
-  onToggle: () => void;
-  icon: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="border border-[#e5e7eb] rounded-xl overflow-hidden">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full flex items-center justify-between px-4 py-3.5 bg-white hover:bg-[#f9fafb] transition-colors"
-      >
-        <div className="flex items-center gap-2.5">
-          <span className="text-[#6b7280]">{icon}</span>
-          <span className="text-sm font-semibold text-[#111827]">{title}</span>
-        </div>
-        <svg
-          width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-          className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        >
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
-      </button>
-      {open && (
-        <div className="px-4 pb-5 pt-1 border-t border-[#f3f4f6] bg-white space-y-4">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function LearnerExperiencePanel() {
-  /* ── Learning Resources state ── */
-  const [lrState, setLrState] = useState<LearningResourcesState>({
-    enabled: false,
-    sectionTitle: "",
-    description: "",
-    resources: [],
-  });
-  const [showAddDialog, setShowAddDialog] = useState(false);
-  const [lrOpen, setLrOpen] = useState(false);
-
-  const setLr = <K extends keyof LearningResourcesState>(k: K, v: LearningResourcesState[K]) =>
-    setLrState((prev) => ({ ...prev, [k]: v }));
-
-  function handleAddResource(r: LearningResource) {
-    setLrState((prev) => ({ ...prev, resources: [...prev.resources, r] }));
-    setShowAddDialog(false);
-  }
-
-  function handleRemoveResource(id: string) {
-    setLrState((prev) => ({ ...prev, resources: prev.resources.filter((r) => r.id !== id) }));
-  }
-
-  /* ── Learner Search state ── */
-  const [lsOpen, setLsOpen] = useState(false);
-  const [lsState, setLsState] = useState<LearnerSearchState>({
-    enabled: false,
-    sectionTitle: "Search",
-    helperText: "",
-    matchRules: [],
-    features: [],
-    resultPreview: "medium",
-    searchPlaceholder: "",
-    noResultMessage: "",
-    loadingMessage: "",
-  });
-
-  const setLs = <K extends keyof LearnerSearchState>(k: K, v: LearnerSearchState[K]) =>
-    setLsState((prev) => ({ ...prev, [k]: v }));
-
-  /* ── Learner Notes state ── */
-  const [lnOpen, setLnOpen] = useState(false);
-  const [lnState, setLnState] = useState<LearnerNotesState>({
-    enabled: false,
-    sectionTitle: "",
-    helperText: "",
-    availability: "all",
-    features: [],
-    editorPlaceholder: "",
-  });
-
-  const setLn = <K extends keyof LearnerNotesState>(k: K, v: LearnerNotesState[K]) =>
-    setLnState((prev) => ({ ...prev, [k]: v }));
-
-  /* ── Ask AI Tutor state ── */
-  const [atOpen, setAtOpen] = useState(false);
-  const [atState, setAtState] = useState<AiTutorState>({
-    enabled: false,
-    title: "",
-    availability: "",
-    capabilities: [],
-    knowledge: "concise",
-    documents: [],
-    control: "drawer",
-    promptPlaceholder: "",
-  });
-
-  const setAt = <K extends keyof AiTutorState>(k: K, v: AiTutorState[K]) =>
-    setAtState((prev) => ({ ...prev, [k]: v }));
-
-  /* ── Course Feedback state ── */
-  const [cfOpen, setCfOpen] = useState(false);
-  const [cfState, setCfState] = useState<CourseFeedbackState>({
-    enabled: false,
-    options: [],
-    buttonText: "",
-    widgetTitle: "",
-    highestRatingLabel: "",
-    lowestRatingLabel: "",
-    commentTitle: "",
-    commentPlaceholder: "",
-    thankYouMessage: "",
-  });
-
-  const setCf = <K extends keyof CourseFeedbackState>(k: K, v: CourseFeedbackState[K]) =>
-    setCfState((prev) => ({ ...prev, [k]: v }));
-
-  function handleAddDocument() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (file) {
-        setAtState((prev) => ({
-          ...prev,
-          documents: [...prev.documents, { id: Math.random().toString(36).slice(2), name: file.name }],
-        }));
-      }
-    };
-    input.click();
-  }
-
-  function handleRemoveDocument(id: string) {
-    setAtState((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== id) }));
-  }
-
-  return (
-    <div className="max-w-2xl w-full">
-      {/* header */}
-      <div className="mb-6">
-        <h2 className="text-xl font-bold text-[#111827]">Learner Experience</h2>
-        <p className="text-sm text-[#6b7280] mt-0.5">Configure what learners see and can access throughout the course.</p>
-      </div>
-
-      <div className="space-y-3">
-
-        {/* ── Learning Resources accordion ── */}
-        <LeAccordion
-          open={lrOpen}
-          onToggle={() => setLrOpen((o) => !o)}
-          title="Learning Resources"
-          icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-            </svg>
-          }
-        >
-          {/* Enable toggle */}
-          <div className="pt-3">
-            <LrToggle
-              checked={lrState.enabled}
-              onChange={(v) => setLr("enabled", v)}
-              label="Enable Learning Resources"
-            />
-          </div>
-
-          {lrState.enabled && (
-            <>
-              {/* Section Title */}
-              <LrField label="Section Title">
-                <input
-                  type="text"
-                  value={lrState.sectionTitle}
-                  onChange={(e) => setLr("sectionTitle", e.target.value)}
-                  placeholder="e.g. Additional Resources"
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* Description */}
-              <LrField label="Description">
-                <textarea
-                  value={lrState.description}
-                  onChange={(e) => setLr("description", e.target.value)}
-                  placeholder="Briefly describe the resources available to learners"
-                  rows={3}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-
-              {/* Resources list */}
-              {lrState.resources.length > 0 && (
-                <div className="space-y-2">
-                  {lrState.resources.map((r) => (
-                    <div key={r.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[#e5e7eb] bg-[#f9fafb]">
-                      <span className="text-[#6b7280] shrink-0">
-                        <ResourceFormatIcon format={r.format} />
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-[#111827] truncate">{r.title || <span className="text-[#9ca3af] font-normal">Untitled resource</span>}</p>
-                        <p className="text-xs text-[#6b7280] capitalize">{r.format}{r.displayOnEveryPage ? " · Every page" : ""}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveResource(r.id)}
-                        className="p-1 rounded text-[#9ca3af] hover:text-[#ef4444] hover:bg-[#fef2f2] transition-colors shrink-0"
-                        title="Remove resource"
-                      >
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
-                        </svg>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Add resource button */}
-              <button
-                type="button"
-                onClick={() => setShowAddDialog(true)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 border-dashed border-[#d1d5db] text-sm text-[#6b7280] hover:border-[#2d6fa8] hover:text-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors w-full justify-center"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                </svg>
-                Add resource
-              </button>
-            </>
-          )}
-        </LeAccordion>
-
-        {/* ── Learner Search accordion ── */}
-        <LeAccordion
-          open={lsOpen}
-          onToggle={() => setLsOpen((o) => !o)}
-          title="Learner Search"
-          icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-          }
-        >
-          {/* Enable toggle */}
-          <div className="pt-3">
-            <LrToggle
-              checked={lsState.enabled}
-              onChange={(v) => setLs("enabled", v)}
-              label="Enable Search"
-            />
-          </div>
-
-          {lsState.enabled && (
-            <>
-              {/* Section Title */}
-              <LrField label="Section Title">
-                <input
-                  type="text"
-                  value={lsState.sectionTitle}
-                  onChange={(e) => setLs("sectionTitle", e.target.value)}
-                  placeholder="Search"
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* Helper Text */}
-              <LrField label="Helper Text">
-                <textarea
-                  value={lsState.helperText}
-                  onChange={(e) => setLs("helperText", e.target.value)}
-                  placeholder="Add helper text shown to learners above the search input"
-                  rows={3}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-
-              {/* Search Scope ── Match On Rules */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Search Scope</p>
-                  <p className="text-xs font-semibold text-[#111827] mt-2 mb-0.5">Match On Rules</p>
-                  <p className="text-xs text-[#6b7280]">Select which word-matching strategies are active.</p>
-                </div>
-                <div className="px-4 py-2">
-                  <LrCheckList<SearchMatchRule>
-                    options={SEARCH_MATCH_RULES}
-                    selected={lsState.matchRules}
-                    onChange={(v) => setLs("matchRules", v)}
-                  />
-                </div>
-              </div>
-
-              {/* Features */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Features</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Enable optional search result display features.</p>
-                </div>
-                <div className="px-4 py-2">
-                  <LrCheckList<SearchFeature>
-                    options={SEARCH_FEATURES}
-                    selected={lsState.features}
-                    onChange={(v) => setLs("features", v)}
-                  />
-                </div>
-              </div>
-
-              {/* Result Preview */}
-              <LrField label="Result Preview">
-                <LrRadioList<SearchResultPreview>
-                  options={SEARCH_RESULT_PREVIEW_OPTIONS}
-                  selected={lsState.resultPreview}
-                  onChange={(v) => setLs("resultPreview", v)}
-                />
-              </LrField>
-
-              {/* Search Placeholder */}
-              <LrField label="Search Placeholder">
-                <input
-                  type="text"
-                  value={lsState.searchPlaceholder}
-                  onChange={(e) => setLs("searchPlaceholder", e.target.value)}
-                  placeholder="e.g. Type to search…"
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* No Result Message */}
-              <LrField label="No Result Message">
-                <input
-                  type="text"
-                  value={lsState.noResultMessage}
-                  onChange={(e) => setLs("noResultMessage", e.target.value)}
-                  placeholder="e.g. No results found for your search."
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* Loading Message */}
-              <LrField label="Loading Message">
-                <input
-                  type="text"
-                  value={lsState.loadingMessage}
-                  onChange={(e) => setLs("loadingMessage", e.target.value)}
-                  placeholder="e.g. Searching…"
-                  className={LR_INPUT}
-                />
-              </LrField>
-            </>
-          )}
-        </LeAccordion>
-
-        {/* ── Learner Notes accordion ── */}
-        <LeAccordion
-          open={lnOpen}
-          onToggle={() => setLnOpen((o) => !o)}
-          title="Learner Notes"
-          icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-            </svg>
-          }
-        >
-          {/* Enable toggle */}
-          <div className="pt-3">
-            <LrToggle
-              checked={lnState.enabled}
-              onChange={(v) => setLn("enabled", v)}
-              label="Enable Notes"
-            />
-          </div>
-
-          {lnState.enabled && (
-            <>
-              {/* Section Title */}
-              <LrField label="Section Title">
-                <input
-                  type="text"
-                  value={lnState.sectionTitle}
-                  onChange={(e) => setLn("sectionTitle", e.target.value)}
-                  placeholder="e.g. My Notes"
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* Helper Text */}
-              <LrField label="Helper Text">
-                <textarea
-                  value={lnState.helperText}
-                  onChange={(e) => setLn("helperText", e.target.value)}
-                  placeholder="Add helper text shown to learners above the notes editor"
-                  rows={3}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-
-              {/* Notes Availability */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Notes Availability</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Choose which pages the notes panel is available on.</p>
-                </div>
-                <div className="px-4 py-3 space-y-1">
-                  {NOTES_AVAILABILITY_OPTIONS.map(({ value, label }) => {
-                    const active = lnState.availability === value;
-                    return (
-                      <label
-                        key={value}
-                        className="flex items-center gap-3 py-2 px-2 rounded-lg hover:bg-[#f9fafb] cursor-pointer group"
-                      >
-                        <div
-                          onClick={() => setLn("availability", value)}
-                          className={`w-4 h-4 rounded-full shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                            active
-                              ? "border-[#2d6fa8] bg-[#2d6fa8]"
-                              : "border-[#d1d5db] bg-white group-hover:border-[#93c5fd]"
-                          }`}
-                        >
-                          {active && <span className="w-1.5 h-1.5 rounded-full bg-white block" />}
-                        </div>
-                        <span className="text-sm text-[#374151]">{label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Features */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Features</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Enable optional note-taking capabilities.</p>
-                </div>
-                <div className="px-4 py-2">
-                  <LrCheckList<NotesFeature>
-                    options={NOTES_FEATURES}
-                    selected={lnState.features}
-                    onChange={(v) => setLn("features", v)}
-                  />
-                </div>
-              </div>
-
-              {/* Editor Placeholder Text */}
-              <LrField label="Editor Placeholder Text">
-                <input
-                  type="text"
-                  value={lnState.editorPlaceholder}
-                  onChange={(e) => setLn("editorPlaceholder", e.target.value)}
-                  placeholder="e.g. Start typing your notes here…"
-                  className={LR_INPUT}
-                />
-              </LrField>
-            </>
-          )}
-        </LeAccordion>
-
-        {/* ── Ask AI Tutor accordion ── */}
-        <LeAccordion
-          open={atOpen}
-          onToggle={() => setAtOpen((o) => !o)}
-          title="Ask AI Tutor"
-          icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2a10 10 0 0 1 10 10c0 5.52-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-            </svg>
-          }
-        >
-          {/* Enable toggle */}
-          <div className="pt-3">
-            <LrToggle
-              checked={atState.enabled}
-              onChange={(v) => setAt("enabled", v)}
-              label="Enable AI Tutor"
-            />
-          </div>
-
-          {atState.enabled && (
-            <>
-              {/* Title */}
-              <LrField label="Title">
-                <input
-                  type="text"
-                  value={atState.title}
-                  onChange={(e) => setAt("title", e.target.value)}
-                  placeholder="e.g. Ask the AI Tutor"
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* Availability */}
-              <LrField label="Availability">
-                <textarea
-                  value={atState.availability}
-                  onChange={(e) => setAt("availability", e.target.value)}
-                  placeholder="Describe when and where the AI Tutor is available to learners"
-                  rows={3}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-
-              {/* Capabilities */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Capabilities</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Select what the AI Tutor is allowed to do.</p>
-                </div>
-                <div className="px-4 py-2">
-                  <LrCheckList<AiTutorCapability>
-                    options={AI_TUTOR_CAPABILITIES}
-                    selected={atState.capabilities}
-                    onChange={(v) => setAt("capabilities", v)}
-                  />
-                </div>
-              </div>
-
-              {/* Knowledge Sources */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Knowledge Sources</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Choose the response style for the AI Tutor.</p>
-                </div>
-                <div className="px-4 py-3">
-                  <LrRadioList<AiTutorKnowledge>
-                    options={AI_TUTOR_KNOWLEDGE_OPTIONS}
-                    selected={atState.knowledge}
-                    onChange={(v) => setAt("knowledge", v)}
-                  />
-                </div>
-              </div>
-
-              {/* Documents */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Documents</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Upload reference documents for the AI Tutor to draw from.</p>
-                </div>
-                <div className="px-4 py-3 space-y-2">
-                  {atState.documents.length > 0 && (
-                    <div className="space-y-1.5">
-                      {atState.documents.map((doc) => (
-                        <div key={doc.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[#e5e7eb] bg-[#f9fafb]">
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-                          </svg>
-                          <span className="flex-1 text-sm text-[#374151] truncate">{doc.name}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveDocument(doc.id)}
-                            className="p-1 rounded text-[#9ca3af] hover:text-[#ef4444] hover:bg-[#fef2f2] transition-colors shrink-0"
-                            title="Remove document"
-                          >
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                            </svg>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleAddDocument}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 border-dashed border-[#d1d5db] text-sm text-[#6b7280] hover:border-[#2d6fa8] hover:text-[#2d6fa8] hover:bg-[#f0f7ff] transition-colors w-full justify-center"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                    </svg>
-                    Add document
-                  </button>
-                </div>
-              </div>
-
-              {/* Controls */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Controls</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Choose how learners open the AI Tutor.</p>
-                </div>
-                <div className="px-4 py-3">
-                  <LrRadioList<AiTutorControl>
-                    options={AI_TUTOR_CONTROL_OPTIONS}
-                    selected={atState.control}
-                    onChange={(v) => setAt("control", v)}
-                  />
-                </div>
-              </div>
-
-              {/* Prompt Placeholder */}
-              <LrField label="Prompt Placeholder">
-                <textarea
-                  value={atState.promptPlaceholder}
-                  onChange={(e) => setAt("promptPlaceholder", e.target.value)}
-                  placeholder="e.g. Ask me anything about this course…"
-                  rows={3}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-            </>
-          )}
-        </LeAccordion>
-
-        {/* ── Course Feedback accordion ── */}
-        <LeAccordion
-          open={cfOpen}
-          onToggle={() => setCfOpen((o) => !o)}
-          title="Course Feedback"
-          icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            </svg>
-          }
-        >
-          {/* Enable toggle */}
-          <div className="pt-3">
-            <LrToggle
-              checked={cfState.enabled}
-              onChange={(v) => setCf("enabled", v)}
-              label="Enable Course Feedback"
-            />
-          </div>
-
-          {cfState.enabled && (
-            <>
-              {/* Options — multi-select */}
-              <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-                <div className="px-4 py-3 bg-[#f9fafb] border-b border-[#f3f4f6]">
-                  <p className="text-xs font-bold text-[#374151] uppercase tracking-wide">Options</p>
-                </div>
-                <div className="px-4 py-2">
-                  <LrCheckList<CourseFeedbackOption>
-                    options={COURSE_FEEDBACK_OPTIONS}
-                    selected={cfState.options}
-                    onChange={(v) => setCf("options", v)}
-                  />
-                </div>
-              </div>
-
-              {/* Button text */}
-              <LrField label="Text displayed on the feedback button">
-                <input
-                  type="text"
-                  value={cfState.buttonText}
-                  onChange={(e) => setCf("buttonText", e.target.value)}
-                  placeholder="e.g. Give Feedback"
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* Widget title */}
-              <LrField label="Title for the feedback widget">
-                <input
-                  type="text"
-                  value={cfState.widgetTitle}
-                  onChange={(e) => setCf("widgetTitle", e.target.value)}
-                  placeholder="e.g. How did we do?"
-                  className={LR_INPUT}
-                />
-              </LrField>
-
-              {/* Rating labels */}
-              <div className="grid grid-cols-2 gap-3">
-                <LrField label="Highest rating label">
-                  <input
-                    type="text"
-                    value={cfState.highestRatingLabel}
-                    onChange={(e) => setCf("highestRatingLabel", e.target.value)}
-                    placeholder="e.g. Excellent"
-                    className={LR_INPUT}
-                  />
-                </LrField>
-                <LrField label="Lowest rating label">
-                  <input
-                    type="text"
-                    value={cfState.lowestRatingLabel}
-                    onChange={(e) => setCf("lowestRatingLabel", e.target.value)}
-                    placeholder="e.g. Poor"
-                    className={LR_INPUT}
-                  />
-                </LrField>
-              </div>
-
-              {/* Comment title */}
-              <LrField label="Comment title">
-                <textarea
-                  value={cfState.commentTitle}
-                  onChange={(e) => setCf("commentTitle", e.target.value)}
-                  placeholder="e.g. Tell us more about your experience"
-                  rows={2}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-
-              {/* Comment placeholder */}
-              <LrField label="Placeholder text for the comment section">
-                <textarea
-                  value={cfState.commentPlaceholder}
-                  onChange={(e) => setCf("commentPlaceholder", e.target.value)}
-                  placeholder="e.g. Share your thoughts…"
-                  rows={2}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-
-              {/* Thank you message */}
-              <LrField label="Message shown on the Thank you screen">
-                <textarea
-                  value={cfState.thankYouMessage}
-                  onChange={(e) => setCf("thankYouMessage", e.target.value)}
-                  placeholder="e.g. Thank you for your feedback! We really appreciate it."
-                  rows={3}
-                  className={LR_TEXTAREA}
-                />
-              </LrField>
-            </>
-          )}
-        </LeAccordion>
-
-      </div>
-
-      {showAddDialog && (
-        <AddResourceDialog
-          onAdd={handleAddResource}
-          onCancel={() => setShowAddDialog(false)}
-        />
-      )}
-
-      <div className="h-8" />
-    </div>
-  );
-}
-
-/* ── Technical Settings panel ── */
-const SCREEN_SIZE_OPTIONS = ["Small", "Medium", "Large", "Extra Large"];
-const LOG_LEVEL_OPTIONS   = ["Info", "Debug", "Warn", "Error", "None"];
-
-function TsAccordion({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="border border-[#e5e7eb] rounded-xl overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-5 py-4 bg-white hover:bg-[#f9fafb] transition-colors"
-      >
-        <span className="text-sm font-semibold text-[#111827]">{title}</span>
-        <svg
-          width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b7280"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-          className={`transition-transform ${open ? "rotate-180" : ""}`}
-        >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
-      </button>
-      {open && <div className="px-5 pb-5 pt-2 border-t border-[#f3f4f6] bg-white flex flex-col gap-4">{children}</div>}
-    </div>
-  );
-}
-
-function TsDropdown({ label, value, options, onChange }: {
-  label: string; value: string; options: string[]; onChange: (v: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-[#374151]">{label}</label>
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          className="w-full flex items-center justify-between px-3 py-2.5 border border-[#d1d5db] rounded-lg bg-white text-sm text-[#374151] hover:border-[#9ca3af] transition-colors"
-        >
-          <span>{value}</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${open ? "rotate-180" : ""}`}>
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
-        </button>
-        {open && (
-          <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#e5e7eb] rounded-lg shadow-lg z-20 py-1 overflow-hidden">
-            {options.map((opt) => (
-              <button
-                key={opt} type="button"
-                onClick={() => { onChange(opt); setOpen(false); }}
-                className={`w-full text-left px-3 py-2.5 text-sm flex items-center justify-between transition-colors ${
-                  value === opt ? "bg-[#dbeeff] text-[#2d6fa8] font-medium" : "text-[#374151] hover:bg-[#f9fafb]"
-                }`}
-              >
-                {opt}
-                {value === opt && (
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function TsCheckbox({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label htmlFor={id} className="flex items-center gap-3 cursor-pointer select-none group">
-      <div
-        className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-colors shrink-0 ${
-          checked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "bg-white border-[#d1d5db] group-hover:border-[#93c5fd]"
-        }`}
-        onClick={() => onChange(!checked)}
-      >
-        {checked && (
-          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        )}
-      </div>
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="sr-only" />
-      <span className="text-sm text-[#374151]">{label}</span>
-    </label>
-  );
-}
-
-function TechnicalSettingsPanel() {
-  const [screenSize, setScreenSize]   = useState("Medium");
-  const [smallBp, setSmallBp]         = useState("");
-  const [mediumBp, setMediumBp]       = useState("");
-  const [largeBp, setLargeBp]         = useState("");
-  const [xlBp, setXlBp]               = useState("");
-
-  const [optimizedScroll, setOptimizedScroll] = useState(false);
-  const [sourceMaps, setSourceMaps]           = useState(false);
-  const [screenReader, setScreenReader]       = useState(false);
-
-  const [enableLogging, setEnableLogging] = useState(false);
-  const [logLevel, setLogLevel]           = useState("Info");
-  const [strictMode, setStrictMode]       = useState(false);
-
-  const [customCss, setCustomCss]     = useState("");
-  const [cssExpanded, setCssExpanded] = useState(false);
-
-  const taClass = "w-full text-sm text-[#374151] border border-[#d1d5db] rounded-lg px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] focus:border-transparent placeholder-[#9ca3af]";
-
-  return (
-    <div className="max-w-2xl w-full">
-      <div className="mb-6">
-        <h2 className="text-xl font-bold text-[#111827]">Technical Settings</h2>
-        <p className="text-sm text-[#6b7280] mt-0.5">Advanced configuration settings for developers and advanced users</p>
-      </div>
-
-      <div className="flex flex-col gap-4">
-
-        {/* Display & Responsiveness */}
-        <TsAccordion title="Display & Responsiveness" defaultOpen>
-          <TsDropdown label="Screen Size" value={screenSize} options={SCREEN_SIZE_OPTIONS} onChange={setScreenSize} />
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-[#374151]">Small</label>
-            <textarea rows={2} value={smallBp} onChange={(e) => setSmallBp(e.target.value)} placeholder="Small breakpoint CSS" className={taClass} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-[#374151]">Medium</label>
-            <textarea rows={2} value={mediumBp} onChange={(e) => setMediumBp(e.target.value)} placeholder="Medium breakpoint CSS" className={taClass} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-[#374151]">Large</label>
-            <textarea rows={2} value={largeBp} onChange={(e) => setLargeBp(e.target.value)} placeholder="Large breakpoint CSS" className={taClass} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-[#374151]">Extra Large</label>
-            <textarea rows={2} value={xlBp} onChange={(e) => setXlBp(e.target.value)} placeholder="Extra large breakpoint CSS" className={taClass} />
-          </div>
-        </TsAccordion>
-
-        {/* Accessibility & Embedding */}
-        <TsAccordion title="Accessibility & Embedding">
-          <p className="text-sm text-[#6b7280] -mt-1">Control how your course behaves in assistive and embedded environments.</p>
-          <div className="flex flex-col gap-3">
-            <TsCheckbox id="ts-opt-scroll" label="Enable optimized scrolling in iFrames" checked={optimizedScroll} onChange={setOptimizedScroll} />
-            <TsCheckbox id="ts-src-maps"   label="Generate source maps"                  checked={sourceMaps}      onChange={setSourceMaps} />
-          </div>
-          <div className="pt-3 border-t border-[#f3f4f6] flex flex-col gap-2">
-            <p className="text-sm font-semibold text-[#374151]">Accessibility</p>
-            <TsCheckbox id="ts-screen-reader" label="Enable screen reader support" checked={screenReader} onChange={setScreenReader} />
-          </div>
-        </TsAccordion>
-
-        {/* Runtime Behavior */}
-        <TsAccordion title="Runtime Behavior">
-          <p className="text-sm text-[#6b7280] -mt-1">Configure how your course operates when run.</p>
-          <div className="flex flex-col gap-3">
-            <TsCheckbox id="ts-logging" label="Enable logging" checked={enableLogging} onChange={setEnableLogging} />
-            {enableLogging && (
-              <TsDropdown label="Log Level" value={logLevel} options={LOG_LEVEL_OPTIONS} onChange={setLogLevel} />
-            )}
-            <TsCheckbox id="ts-strict" label="Use strict mode?" checked={strictMode} onChange={setStrictMode} />
-          </div>
-        </TsAccordion>
-
-        {/* Custom CSS/LESS */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <label className="text-sm font-medium text-[#374151]">Custom CSS/LESS</label>
-            <button
-              type="button"
-              aria-label={cssExpanded ? "Collapse CSS editor" : "Expand CSS editor"}
-              onClick={() => setCssExpanded((o) => !o)}
-              className="w-7 h-7 flex items-center justify-center rounded text-[#9ca3af] hover:text-[#374151] hover:bg-[#f3f4f6] transition-colors"
-            >
-              {cssExpanded ? (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-                </svg>
-              ) : (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                </svg>
-              )}
-            </button>
-          </div>
-          <div className={`border border-[#d1d5db] rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-[#2d6fa8] focus-within:border-transparent ${cssExpanded ? "fixed inset-8 z-50 shadow-2xl flex flex-col bg-white" : ""}`}>
-            {cssExpanded && (
-              <div className="flex items-center justify-between px-4 py-3 border-b border-[#e5e7eb] bg-[#f9fafb] shrink-0">
-                <span className="text-sm font-semibold text-[#374151]">Custom CSS/LESS</span>
-                <button type="button" aria-label="Close expanded editor" onClick={() => setCssExpanded(false)} className="w-7 h-7 flex items-center justify-center rounded text-[#9ca3af] hover:text-[#374151] hover:bg-[#e5e7eb] transition-colors">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              </div>
-            )}
-            <textarea
-              value={customCss}
-              onChange={(e) => setCustomCss(e.target.value)}
-              placeholder="/* Add your custom CSS or LESS here */"
-              spellCheck={false}
-              className={`w-full text-sm text-[#374151] px-4 py-3 resize-none focus:outline-none placeholder-[#9ca3af] bg-white font-mono ${cssExpanded ? "flex-1 h-0" : "h-48"}`}
-            />
-          </div>
-        </div>
-
-      </div>
-    </div>
-  );
-}
-
-/* ── Export Panel ── */
-function AssetOrUrlPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  const [tab, setTab] = useState<"asset" | "url">("asset");
-  return (
-    <div className="flex flex-col gap-2">
-      <span className="text-xs font-semibold text-[#374151]">{label}</span>
-      <div className="flex border border-[#e5e7eb] rounded-lg overflow-hidden w-fit">
-        {(["asset", "url"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            className={`px-3 py-1.5 text-xs font-medium transition-colors ${tab === t ? "bg-[#2d6fa8] text-white" : "bg-white text-[#6b7280] hover:bg-[#f3f4f6]"}`}
-          >
-            {t === "asset" ? "From Asset Library" : "From URL"}
-          </button>
-        ))}
-      </div>
-      {tab === "asset" ? (
-        <div className="flex items-center gap-2">
-          <div className="flex-1 flex items-center gap-2 px-3 py-2 border border-[#e5e7eb] rounded-lg bg-[#f9fafb] text-sm text-[#9ca3af]">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" />
-              <polyline points="21 15 16 10 5 21" />
-            </svg>
-            {value && !value.startsWith("http") ? value : "No asset selected"}
-          </div>
-          <button type="button" className="px-3 py-2 text-xs font-medium text-[#2d6fa8] border border-[#2d6fa8] rounded-lg hover:bg-[#dbeeff] transition-colors">
-            Browse
-          </button>
-        </div>
-      ) : (
-        <input
-          type="url"
-          value={value.startsWith("http") ? value : ""}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="https://example.com/image.png"
-          className="w-full px-3 py-2 text-sm border border-[#e5e7eb] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] placeholder-[#9ca3af] text-[#374151]"
-        />
-      )}
-    </div>
-  );
-}
-
-function ExportCheckbox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <label className="flex items-center gap-2.5 cursor-pointer select-none group">
-      <span
-        onClick={() => onChange(!checked)}
-        className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${checked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "border-[#d1d5db] bg-white group-hover:border-[#2d6fa8]"}`}
-      >
-        {checked && (
-          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="2 6 5 9 10 3" />
-          </svg>
-        )}
-      </span>
-      <span className="text-sm text-[#374151]">{label}</span>
-    </label>
-  );
-}
-
-function ExportTextField({ label, placeholder, value, onChange, optional }: { label: string; placeholder?: string; value: string; onChange: (v: string) => void; optional?: boolean }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-semibold text-[#374151]">
-        {label}{optional && <span className="ml-1 text-[#9ca3af] font-normal">(Optional)</span>}
-      </label>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full px-3 py-2 text-sm border border-[#e5e7eb] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] placeholder-[#9ca3af] text-[#374151]"
-      />
-    </div>
-  );
-}
-
-function ExportSelect({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
-  const id = label.toLowerCase().replace(/\s+/g, "-");
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-xs font-semibold text-[#374151]">{label}</label>
-      <select
-        id={id}
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full px-3 py-2 text-sm border border-[#e5e7eb] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2d6fa8] text-[#374151] bg-white"
-      >
-        {options.map((o) => <option key={o}>{o}</option>)}
-      </select>
-    </div>
-  );
-}
-
-function ExportSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <h3 className="text-sm font-semibold text-[#111827] border-b border-[#f3f4f6] pb-2">{title}</h3>
-      {children}
-    </div>
-  );
-}
-
-function PdfExportForm() {
-  const [coverImage, setCoverImage]               = useState("");
-  const [tocPageTitles, setTocPageTitles]         = useState(true);
-  const [tocArticleTitles, setTocArticleTitles]   = useState(true);
-  const [tocBlockTitles, setTocBlockTitles]       = useState(false);
-  const [tocComponentTitles, setTocComponentTitles] = useState(false);
-  const [pdfTitle, setPdfTitle]                   = useState("");
-  const [pdfAuthor, setPdfAuthor]                 = useState("");
-  const [pdfSubject, setPdfSubject]               = useState("");
-  const [pdfCopyright, setPdfCopyright]           = useState("");
-  const [footerLogo, setFooterLogo]               = useState("");
-  const [passwordEnabled, setPasswordEnabled]     = useState(false);
-  const [userPassword, setUserPassword]           = useState("");
-  const [ownerPassword, setOwnerPassword]         = useState("");
-  const [encryptionLevel, setEncryptionLevel]     = useState("AES-128");
-  const [disablePrinting, setDisablePrinting]     = useState(false);
-  const [disableCopying, setDisableCopying]       = useState(false);
-  const [disableAnnotations, setDisableAnnotations] = useState(false);
-  const [allowWatermark, setAllowWatermark]       = useState(false);
-  const [watermarkText, setWatermarkText]         = useState("");
-  const [watermarkPosition, setWatermarkPosition] = useState("Center");
-
-  return (
-    <div className="flex flex-col gap-8 max-w-2xl">
-
-      {/* Cover Page */}
-      <ExportSection title="Cover Page">
-        <AssetOrUrlPicker label="Cover Page Image" value={coverImage} onChange={setCoverImage} />
-      </ExportSection>
-
-      {/* Table of Contents */}
-      <ExportSection title="Table of Contents">
-        <div className="flex flex-col gap-3">
-          <ExportCheckbox checked={tocPageTitles}      onChange={setTocPageTitles}      label="Include Page Titles in TOC" />
-          <ExportCheckbox checked={tocArticleTitles}   onChange={setTocArticleTitles}   label="Include Article Titles in TOC" />
-          <ExportCheckbox checked={tocBlockTitles}     onChange={setTocBlockTitles}     label="Include Block Titles in TOC" />
-          <ExportCheckbox checked={tocComponentTitles} onChange={setTocComponentTitles} label="Include Component Titles in TOC" />
-        </div>
-      </ExportSection>
-
-      {/* Document Metadata */}
-      <ExportSection title="Document Metadata">
-        <div className="grid grid-cols-2 gap-4">
-          <ExportTextField label="PDF Title"     placeholder="e.g. Introduction to Digital Marketing" value={pdfTitle}     onChange={setPdfTitle} />
-          <ExportTextField label="PDF Author"    placeholder="e.g. Laerdal Medical"                    value={pdfAuthor}   onChange={setPdfAuthor} />
-          <ExportTextField label="PDF Subject"   placeholder="e.g. Healthcare Training"                value={pdfSubject}  onChange={setPdfSubject} />
-          <ExportTextField label="PDF Copyright" placeholder="e.g. © 2026 Laerdal Medical"             value={pdfCopyright} onChange={setPdfCopyright} />
-        </div>
-      </ExportSection>
-
-      {/* Footer */}
-      <ExportSection title="Footer">
-        <AssetOrUrlPicker label="PDF Footer Logo" value={footerLogo} onChange={setFooterLogo} />
-      </ExportSection>
-
-      {/* Password Protection */}
-      <ExportSection title="Password Protection">
-        <label className="flex items-center gap-3 cursor-pointer select-none">
-          <div
-            onClick={() => setPasswordEnabled((v) => !v)}
-            className={`relative w-9 h-5 rounded-full transition-colors ${passwordEnabled ? "bg-[#2d6fa8]" : "bg-[#d1d5db]"}`}
-          >
-            <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${passwordEnabled ? "translate-x-4" : "translate-x-0.5"}`} />
-          </div>
-          <span className="text-sm font-medium text-[#374151]">Enable Password Protection</span>
-        </label>
-
-        {passwordEnabled && (
-          <div className="flex flex-col gap-4 pl-0 pt-1">
-            <div className="grid grid-cols-2 gap-4">
-              <ExportTextField label="User Password"  placeholder="Required to open PDF"  value={userPassword}  onChange={setUserPassword} />
-              <ExportTextField label="Owner Password" placeholder="Required to edit PDF"  value={ownerPassword} onChange={setOwnerPassword} optional />
-            </div>
-            <ExportSelect label="Encryption Level" value={encryptionLevel} options={["RC4-40", "RC4-128", "AES-128", "AES-256"]} onChange={setEncryptionLevel} />
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-[#374151]">Permissions</span>
-              <div className="flex flex-col gap-3 pl-1">
-                <ExportCheckbox checked={disablePrinting}    onChange={setDisablePrinting}    label="Disable Printing" />
-                <ExportCheckbox checked={disableCopying}     onChange={setDisableCopying}     label="Disable Copying" />
-                <ExportCheckbox checked={disableAnnotations} onChange={setDisableAnnotations} label="Disable Annotations" />
-              </div>
-            </div>
-          </div>
-        )}
-      </ExportSection>
-
-      {/* Watermark */}
-      <ExportSection title="Watermark">
-        <ExportCheckbox checked={allowWatermark} onChange={setAllowWatermark} label="Add Watermark" />
-        {allowWatermark && (
-          <div className="flex flex-col gap-4 pt-1">
-            <ExportTextField label="Watermark Text" placeholder="e.g. CONFIDENTIAL" value={watermarkText} onChange={setWatermarkText} />
-            <ExportSelect label="Watermark Position" value={watermarkPosition} options={["Top Left", "Top Center", "Top Right", "Center", "Bottom Left", "Bottom Center", "Bottom Right", "Diagonal"]} onChange={setWatermarkPosition} />
-          </div>
-        )}
-      </ExportSection>
-
-      {/* Export button */}
-      <div className="pt-2 border-t border-[#f3f4f6]">
-        <button
-          type="button"
-          className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2E7FA1] hover:bg-[#266580] rounded-lg transition-colors"
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-          Export as PDF
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function ExportPanel() {
-  const [activeExport, setActiveExport] = useState<"choose" | "source" | "pdf">("choose");
-
-  if (activeExport === "source") {
-    return (
-      <div className="max-w-2xl w-full flex flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveExport("choose")}
-            className="flex items-center gap-1.5 text-sm text-[#6b7280] hover:text-[#111827] transition-colors"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            Back
-          </button>
-          <h2 className="text-lg font-semibold text-[#111827]">Export Source</h2>
-        </div>
-        <div className="flex flex-col items-center justify-center py-16 gap-4 text-center border border-dashed border-[#e5e7eb] rounded-xl bg-[#f9fafb]">
-          <div className="w-14 h-14 rounded-2xl bg-white border border-[#e5e7eb] flex items-center justify-center shadow-sm">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-[#374151]">Export Source Files</p>
-            <p className="text-xs text-[#9ca3af] mt-1 max-w-xs">Download the raw course source files for backup or import into another authoring tool.</p>
-          </div>
-          <button type="button" className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2E7FA1] hover:bg-[#266580] rounded-lg transition-colors">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Download Source
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (activeExport === "pdf") {
-    return (
-      <div className="max-w-2xl w-full flex flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveExport("choose")}
-            className="flex items-center gap-1.5 text-sm text-[#6b7280] hover:text-[#111827] transition-colors"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            Back
-          </button>
-          <h2 className="text-lg font-semibold text-[#111827]">Export as PDF</h2>
-        </div>
-        <PdfExportForm />
-      </div>
-    );
-  }
-
-  /* Choose export type */
-  return (
-    <div className="max-w-2xl w-full flex flex-col gap-6">
-      <div>
-        <h2 className="text-lg font-semibold text-[#111827]">Export</h2>
-        <p className="text-sm text-[#6b7280] mt-1">Choose how you'd like to export this course.</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        {/* Export Source */}
-        <button
-          type="button"
-          onClick={() => setActiveExport("source")}
-          className="flex flex-col items-start gap-4 p-5 bg-white border border-[#e5e7eb] rounded-xl hover:border-[#2d6fa8] hover:shadow-sm transition-all text-left group"
-        >
-          <div className="w-10 h-10 rounded-xl bg-[#f3f4f6] group-hover:bg-[#dbeeff] flex items-center justify-center transition-colors">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[#2d6fa8]">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="12" y1="18" x2="12" y2="12" />
-              <line x1="9" y1="15" x2="15" y2="15" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-[#111827]">Export Source</p>
-            <p className="text-xs text-[#6b7280] mt-1 leading-relaxed">Download the raw source files for backup or migration.</p>
-          </div>
-          <span className="mt-auto text-xs font-medium text-[#2d6fa8] flex items-center gap-1">
-            Select
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
-          </span>
-        </button>
-
-        {/* Export as PDF */}
-        <button
-          type="button"
-          onClick={() => setActiveExport("pdf")}
-          className="flex flex-col items-start gap-4 p-5 bg-white border border-[#e5e7eb] rounded-xl hover:border-[#2d6fa8] hover:shadow-sm transition-all text-left group"
-        >
-          <div className="w-10 h-10 rounded-xl bg-[#f3f4f6] group-hover:bg-[#dbeeff] flex items-center justify-center transition-colors">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="group-hover:stroke-[#2d6fa8]">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <path d="M9 13h6M9 17h6M9 9h1" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-[#111827]">Export as PDF</p>
-            <p className="text-xs text-[#6b7280] mt-1 leading-relaxed">Generate a styled PDF with TOC, metadata, and security options.</p>
-          </div>
-          <span className="mt-auto text-xs font-medium text-[#2d6fa8] flex items-center gap-1">
-            Select
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
-          </span>
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* ── Publish Panel ── */
-function PublishCheckbox({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
-  return (
-    <label className="flex items-start gap-3 cursor-pointer select-none group">
-      <span
-        onClick={() => onChange(!checked)}
-        className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${checked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "border-[#d1d5db] bg-white group-hover:border-[#2d6fa8]"}`}
-      >
-        {checked && (
-          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="2 6 5 9 10 3" />
-          </svg>
-        )}
-      </span>
-      <span className="text-sm text-[#374151] leading-snug">{children}</span>
-    </label>
-  );
-}
-
-function PublishPanel() {
-  const [preflight, setPreflight]               = useState(true);
-  const [includeCourseVal, setIncludeCourseVal] = useState(true);
-  const [includeA11y, setIncludeA11y]           = useState(false);
-  const [includeScorm, setIncludeScorm]         = useState(false);
-  const [a11yChecked, setA11yChecked]           = useState(false);
-  const [scormChecked, setScormChecked]         = useState(false);
-
-  return (
-    <div className="max-w-2xl w-full flex flex-col gap-8">
-
-      {/* Heading */}
-      <div>
-        <h2 className="text-xl font-semibold text-[#111827]">Publish</h2>
-        <p className="text-sm text-[#6b7280] mt-1.5 leading-relaxed">
-          Configure your publish settings and optionally run a Preflight Validation to generate a report before publishing.
-        </p>
-      </div>
-
-      {/* Preflight Validation toggle */}
-      <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 bg-[#f9fafb] border-b border-[#e5e7eb]">
-          <div>
-            <p className="text-sm font-semibold text-[#111827]">Preflight Validation</p>
-            <p className="text-xs text-[#6b7280] mt-0.5">Generate a validation report before publishing</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPreflight((v) => !v)}
-            aria-label="Toggle preflight validation"
-            className={`relative inline-flex w-12 h-7 rounded-full transition-colors duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2d6fa8] focus-visible:ring-offset-2 ${preflight ? "bg-[#2d6fa8]" : "bg-[#d1d5db]"}`}
-          >
-            <span className={`absolute top-[3px] left-[3px] w-[22px] h-[22px] rounded-full shadow-sm transition-transform duration-200 flex items-center justify-center ${preflight ? "bg-white translate-x-[18px]" : "bg-[#3d3d3d] translate-x-0"}`}>
-              {preflight && (
-                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="#2d6fa8" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="2 6 5 9 10 3" />
-                </svg>
-              )}
-            </span>
-          </button>
-        </div>
-
-        {preflight && (
-          <div className="px-5 py-4 flex flex-col gap-3 bg-white">
-            <p className="text-xs font-semibold text-[#9ca3af] uppercase tracking-wide">Include in report</p>
-            <PublishCheckbox checked={includeCourseVal} onChange={setIncludeCourseVal}>Course Validation</PublishCheckbox>
-            <PublishCheckbox checked={includeA11y}      onChange={setIncludeA11y}>Accessibility Report</PublishCheckbox>
-            <PublishCheckbox checked={includeScorm}     onChange={setIncludeScorm}>SCORM Validation for LMS</PublishCheckbox>
-          </div>
-        )}
-      </div>
-
-      {/* Course Validation section */}
-      <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-        <div className="px-5 py-4 bg-[#f9fafb] border-b border-[#e5e7eb]">
-          <p className="text-sm font-semibold text-[#111827]">Course Evaluation</p>
-        </div>
-        <div className="px-5 py-5 flex flex-col gap-4 bg-white">
-          <p className="text-sm text-[#374151] leading-relaxed">
-            It is recommended to do the Course Evaluation and correct any findings before proceeding to the SCORM/Hyperbridge Validation.
-          </p>
-          <ul className="flex flex-col gap-2 pl-1">
-            {[
-              "Identifies duplicate IDs within the course",
-              "Validates the syntax of the IDs for Assessments",
-              "Finds if all necessary extensions are included; for example, courses with the Hyperbridge extension should also include the CDN Deployment extension",
-              "Alerts if both SPOOR and Hyperbridge extensions are included in a course",
-              "Alerts when assessment completion is set as the course completion criteria, but assessment extension is not enabled for any article in the course",
-            ].map((item) => (
-              <li key={item} className="flex items-start gap-2.5 text-sm text-[#6b7280]">
-                <svg className="shrink-0 mt-0.5" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2d6fa8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                {item}
-              </li>
-            ))}
-          </ul>
-          <div className="pt-1">
-            <button type="button" className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#2d6fa8] hover:bg-[#245c8f] rounded-lg transition-colors">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="10" />
-              </svg>
-              Validation
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Accessibility Checker + SCORM/HyperBridge Validation */}
-      <div className="rounded-xl border border-[#e5e7eb] overflow-hidden">
-        <div className="px-5 py-4 bg-[#f9fafb] border-b border-[#e5e7eb]">
-          <p className="text-sm font-semibold text-[#111827]">Accessibility Checker &amp; SCORM/HyperBridge Validation</p>
-        </div>
-        <div className="px-5 py-5 flex flex-col gap-5 bg-white">
-
-          {/* Prerequisites */}
-          <div className="rounded-lg bg-[#fffbeb] border border-[#fcd34d] px-4 py-3 flex flex-col gap-1.5">
-            <p className="text-xs font-semibold text-[#92400e] uppercase tracking-wide flex items-center gap-1.5">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-              Prerequisites: Dependent Extensions for Validation
-            </p>
-            <p className="text-xs text-[#78350f] leading-relaxed">
-              To run these validation reports it is required to enable the below extensions well in advance to ensure successful validation.
-            </p>
-            <ul className="flex flex-col gap-1 mt-1">
-              {["Laerdal Validator Enabler", "SPOOR/HyperBridge Extension", "CDN config"].map((ext) => (
-                <li key={ext} className="flex items-center gap-2 text-xs text-[#92400e]">
-                  <span className="w-1 h-1 rounded-full bg-[#d97706] shrink-0" />
-                  {ext}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Validation options */}
-          <div className="flex flex-col gap-5">
-            <p className="text-xs font-semibold text-[#9ca3af] uppercase tracking-wide">Select validations to run</p>
-
-            {/* Accessibility Checker */}
-            <div
-              onClick={() => setA11yChecked((v) => !v)}
-              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${a11yChecked ? "border-[#2d6fa8] bg-[#f0f7ff]" : "border-[#e5e7eb] bg-white hover:border-[#93c5fd]"}`}
-            >
-              <span className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${a11yChecked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "border-[#d1d5db] bg-white"}`}>
-                {a11yChecked && (
-                  <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="2 6 5 9 10 3" />
-                  </svg>
-                )}
-              </span>
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-semibold text-[#111827]">Accessibility Checker</p>
-                <p className="text-xs text-[#6b7280] leading-relaxed">
-                  Runs the course through the AXE library from Deque to identify potential errors and warnings in compliance with WCAG A and AA standards. This includes checks for color contrast ratios, missing alternative text for images, heading structures, and keyboard navigation support.
-                </p>
-              </div>
-            </div>
-
-            {/* SCORM/Hyperbridge Validation */}
-            <div
-              onClick={() => setScormChecked((v) => !v)}
-              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${scormChecked ? "border-[#2d6fa8] bg-[#f0f7ff]" : "border-[#e5e7eb] bg-white hover:border-[#93c5fd]"}`}
-            >
-              <span className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${scormChecked ? "bg-[#2d6fa8] border-[#2d6fa8]" : "border-[#d1d5db] bg-white"}`}>
-                {scormChecked && (
-                  <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="2 6 5 9 10 3" />
-                  </svg>
-                )}
-              </span>
-              <div className="flex flex-col gap-1.5">
-                <p className="text-sm font-semibold text-[#111827]">SCORM/Hyperbridge Validation</p>
-                <ul className="flex flex-col gap-1">
-                  {[
-                    "Checks the suspend data length varies for SPOOR and HyperBridge.",
-                    "Identifies any potential bugs that may occur during LMS deployment.",
-                    "Confirms if the course registers completion and if the assessment score is pushed where relevant.",
-                  ].map((item) => (
-                    <li key={item} className="flex items-start gap-2 text-xs text-[#6b7280]">
-                      <span className="w-1 h-1 rounded-full bg-[#9ca3af] shrink-0 mt-1.5" />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          {/* Run validations button */}
-          {(a11yChecked || scormChecked) && (
-            <button type="button" className="self-start flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#2d6fa8] hover:bg-[#245c8f] rounded-lg transition-colors">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="10" />
-              </svg>
-              Run {[a11yChecked && "Accessibility", scormChecked && "SCORM"].filter(Boolean).join(" & ")} Validation
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Publish action */}
-      <div className="flex items-center justify-between pt-2 border-t border-[#f3f4f6]">
-        <p className="text-xs text-[#9ca3af]">Complete any outstanding validations before publishing.</p>
-        <button type="button" className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2E7FA1] hover:bg-[#266580] rounded-lg transition-colors">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-          </svg>
-          Publish Course
-        </button>
-      </div>
-
-    </div>
-  );
-}
-
-/* ── Placeholder panel for sections not yet built ── */
+/* -- Placeholder panel for sections not yet built -- */
 function ComingSoonPanel({ label }: { label: string }) {
   return (
     <div className="max-w-2xl w-full flex flex-col items-center justify-center py-24 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-[#f3f4f6] border border-[#e5e7eb] flex items-center justify-center mb-4">
+      <div className="w-16 h-16 rounded-2xl bg-[var(--life-neutral-050)] border border-[var(--life-neutral-100)] flex items-center justify-center mb-4">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
         </svg>
       </div>
-      <h2 className="text-base font-semibold text-[#374151]">{label}</h2>
-      <p className="text-sm text-[#9ca3af] mt-1">This section is coming soon.</p>
+      <h2 className="text-base font-semibold text-[var(--life-neutral-700)]">{label}</h2>
+      <p className="text-sm text-[var(--life-neutral-400)] mt-1">This section is coming soon.</p>
     </div>
   );
 }
 
-/* ── Main page ── */
+/* -- Main page -- */
 function CourseCreationCenterContent() {
   const [params] = useSearchParams();
+  const routeParams = useParams();
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
+  const canExportCourse = isSuperAdmin(user);
   const initialTitle = params.get("title") ?? "Untitled Course";
   const initialDescription = params.get("description") ?? "";
-  const courseId = params.get("courseId") ?? "";
+  const initialPanel = params.get("panel") ?? "";
+  const courseId = routeParams.id ?? params.get("courseId") ?? "";
 
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
   const [savedThemeName, setSavedThemeName] = useState("");
   const [savedMenuName, setSavedMenuName] = useState("");
+  const [savedThemeVariables, setSavedThemeVariables] = useState<Record<string, unknown>>({});
+  const [savedThemeSettings, setSavedThemeSettings] = useState<Record<string, unknown>>({});
+  const [savedPresetId, setSavedPresetId] = useState("");
 
-  const [activeNav, setActiveNav] = useState("overview");
+  // canExportCourse depends on `user`, which AuthContext fetches asynchronously
+  // (starts null) — deciding the initial panel from it here would race a
+  // Super Admin's ?panel=export-pdf deep link to "overview" before the user
+  // loads. Pick from the URL alone; the effect below corrects non-admins once
+  // the user has actually loaded.
+  const [activeNav, setActiveNav] = useState(() =>
+    initialPanel === "storyboarding"
+      ? "storyboarding"
+      : initialPanel === "publish"
+        ? "publish"
+        : initialPanel === "export-pdf"
+          ? "export-pdf"
+          : "overview",
+  );
+          const [isCourseGuideOpen, setIsCourseGuideOpen] = useState(false);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (activeNav === "export-pdf" && !canExportCourse) setActiveNav("overview");
+  }, [authLoading, canExportCourse, activeNav]);
   const [collapsed, setCollapsed] = useState(false);
+  const [exportingSource, setExportingSource] = useState(false);
+  const [exportPopup, setExportPopup] = useState<{ status: "processing" | "success" | "error"; message: string } | null>(null);
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [publishDialogPhase, setPublishDialogPhase] = useState<PublishCoursePhase | null>(null);
+  const [publishResult, setPublishResult] = useState<{ zipName?: string; downloadUrl?: string; message?: string }>({});
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(NAV_GROUPS.map((group) => [group.id, true]))
+  );
+  const contentScrollRef = useRef<HTMLElement | null>(null);
+  const deferredNavigationActionRef = useRef<(() => void) | null>(null);
+  const [assetPickerRequest, setAssetPickerRequest] = useState<SetupAssetPickerRequest | null>(null);
+  const { beginTransition } = usePageTransition();
+
+  // Tracks requested navigation when on a panel with unsaved changes
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
 
   useEffect(() => {
     if (!courseId) {
@@ -5466,6 +2729,9 @@ function CourseCreationCenterContent() {
       setDescription(initialDescription);
       setSavedThemeName("");
       setSavedMenuName("");
+      setSavedThemeVariables({});
+      setSavedThemeSettings({});
+      setSavedPresetId("");
       return;
     }
     let cancelled = false;
@@ -5474,16 +2740,23 @@ function CourseCreationCenterContent() {
       try {
         const data = await getCourseBootstrapData(courseId);
         if (cancelled) return;
-        setTitle(data.title || initialTitle);
-        setDescription(data.description || initialDescription);
+        const nextDescription = data.body || initialDescription;
+        setTitle(data.displayTitle || data.title || initialTitle);
+        setDescription(nextDescription);
         setSavedThemeName(data.themeName || "");
         setSavedMenuName(data.menuName || "");
+        setSavedThemeVariables(data.themeVariables || {});
+        setSavedThemeSettings(data.themeSettings || {});
+        setSavedPresetId(data.themePresetId || "");
       } catch {
         if (cancelled) return;
         setTitle(initialTitle);
         setDescription(initialDescription);
         setSavedThemeName("");
         setSavedMenuName("");
+        setSavedThemeVariables({});
+        setSavedThemeSettings({});
+        setSavedPresetId("");
       }
     })();
 
@@ -5492,175 +2765,507 @@ function CourseCreationCenterContent() {
     };
   }, [courseId, initialDescription, initialTitle]);
 
-  const activeItem = NAV_ITEMS.find((n) => !n.heading && n.id === activeNav)!;
+  useEffect(() => {
+    if (!exportPopup || (exportPopup.status !== "success" && exportPopup.status !== "error")) return;
+    const timer = window.setTimeout(() => setExportPopup(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [exportPopup]);
+
+  useEffect(() => {
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, []);
+
+  const activeItem = NAV_ITEMS.find((n) => !n.heading && n.id === activeNav);
+  const panelHeading = assetPickerRequest?.title || activeItem?.label || "Course Overview";
+  const panelIcon = activeItem?.icon || <SidebarMaskIcon file="overview-icon.svg" />;
+  const fullCanvasPanels = new Set([
+    "overview",
+    "structure",
+    "theme",
+    "menu",
+    "navigation",
+    "completion",
+    "learner-experience",
+    "tracking",
+    "accessibility",
+    "technical-settings",
+    "cdn-deployment",
+  ]);
+  const loginName = user?.username || user?.email || "Not signed in";
+
+  function toggleGroup(groupId: string) {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId],
+    }));
+  }
+
+  function requestGuardedAction(callback: () => void) {
+    if (GUARDED_NAV_IDS.has(activeNav)) {
+      deferredNavigationActionRef.current = callback;
+      setPendingNavigation(DEFERRED_NAV_ACTION);
+      return;
+    }
+
+    deferredNavigationActionRef.current = null;
+    setPendingNavigation(null);
+    callback();
+  }
+
+  // Smart navigation handler - used by sidebar items
+  // When on a guarded setup panel, the page intercepts via pendingNavigation state.
+  function handleNavigation(nextPanel: string) {
+    if (nextPanel === activeNav) {
+      return;
+    }
+
+    deferredNavigationActionRef.current = null;
+
+    if (GUARDED_NAV_IDS.has(activeNav)) {
+      // Signal to the active guarded setup page that navigation is requested.
+      // The page decides whether to show a confirmation modal or allow navigation.
+      setPendingNavigation(nextPanel);
+    } else {
+      setPendingNavigation(null);
+      performNavigation(nextPanel);
+    }
+  }
+
+  function triggerExportSource() {
+    void runExportSourceAction({
+      exportingSource,
+      tenantId: user?._tenantId,
+      courseId,
+      setExportingSource,
+      onProcessingStart: () => {
+        setExportPopup({ status: "processing", message: "Preparing course source export…" });
+      },
+      onDownloadStarted: () => {
+        setExportPopup({ status: "success", message: "Course source exported successfully" });
+      },
+      onUnavailable: () => {
+        setExportPopup({ status: "error", message: "Course export is not available right now." });
+      },
+      onError: (message) => {
+        setExportPopup({ status: "error", message: `Unable to export source. ${message}` });
+      },
+    });
+  }
+
+  function performNavigation(target: string) {
+    if (target === DEFERRED_NAV_ACTION) {
+      const deferredAction = deferredNavigationActionRef.current;
+      deferredNavigationActionRef.current = null;
+      deferredAction?.();
+      return;
+    }
+
+    if (target === activeNav) {
+      return;
+    }
+
+    if (target === "export-pdf") {
+      setExportPopup(null);
+    }
+
+    beginTransition();
+    setActiveNav(target);
+  }
 
   function renderPanel() {
-    if (activeNav === "overview") return <CourseOverviewPanel title={title} description={description} />;
-    if (activeNav === "structure") return <CourseStructurePanel />;
-    if (activeNav === "theme") return <ThemePanel initialThemeName={savedThemeName} />;
-    if (activeNav === "menu") return <MenuPanel initialMenuName={savedMenuName} />;
-    if (activeNav === "navigation") return <NavigationPanel />;
-    if (activeNav === "accessibility") return <AccessibilityPanel />;
-    if (activeNav === "tracking") return <TrackingAnalyticsPanel />;
-    if (activeNav === "completion") return <CompletionProgressPanel />;
-    if (activeNav === "learner-experience") return <LearnerExperiencePanel />;
-    if (activeNav === "technical-settings") return <TechnicalSettingsPanel />;
-    if (activeNav === "export") return <ExportPanel />;
-    if (activeNav === "publish") return <PublishPanel />;
+    switch (activeNav) {
+      case "overview":
+        return <CourseOverviewPage courseId={courseId} title={title} description={description} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} onRequestAssetPicker={setAssetPickerRequest} />;
+      case "structure":
+        return (
+          <CourseStructurePanel
+            courseId={courseId}
+            courseTitle={title}
+            onOpenEditor={(pageId) => requestGuardedAction(() => openEditor(pageId))}
+            onOpenStoryboard={() => handleNavigation("storyboarding")}
+            onOpenCourseEditor={() => requestGuardedAction(() => openEditor())}
+            onNavigationRequest={performNavigation}
+            pendingNavigation={pendingNavigation}
+            onPendingNavigationHandled={() => setPendingNavigation(null)}
+          />
+        );
+      case "theme":
+        return <SelectThemePage initialThemeName={savedThemeName} initialThemeVariables={savedThemeVariables} initialThemeSettings={savedThemeSettings} initialPresetId={savedPresetId} courseId={courseId} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} onThemeSaved={({ themeName, themeVariables, themeSettings, themePresetId }) => { setSavedThemeName(themeName); setSavedThemeVariables(themeVariables); setSavedThemeSettings(themeSettings); setSavedPresetId(themePresetId); }} />;
+      case "menu":
+        return <MenuPage courseId={courseId} initialMenuName={savedMenuName} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "navigation":
+        return <NavigationPage courseId={courseId} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "accessibility":
+        return <AccessibilityPage courseId={courseId} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "tracking":
+        return <TrackingAnalyticsPage courseId={courseId} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "learner-experience":
+        return <LearnerExperiencePanel courseId={courseId} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "completion":
+        return <CompletionProgressPage courseId={courseId} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "technical-settings":
+        return <TechnicalSettingPage courseId={courseId} courseTitle={title} onNavigationRequest={performNavigation} onRequestNavigation={handleNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "cdn-deployment":
+        return <CdnDeploymentPage courseId={courseId} onNavigationRequest={performNavigation} pendingNavigation={pendingNavigation} onPendingNavigationHandled={() => setPendingNavigation(null)} />;
+      case "translation":
+        return <TranslationPage courseId={courseId} courseTitle={title} />;
+      case "publish":
+        return <PreflightValidatorPage courseId={courseId} onNavigationRequest={setActiveNav} />;
+      case "export-pdf":
+        if (canExportCourse) {
+          return (
+            <ExportPdfPage
+              courseId={courseId}
+              courseTitle={title}
+              onNavigationRequest={performNavigation}
+              pendingNavigation={pendingNavigation}
+              onPendingNavigationHandled={() => setPendingNavigation(null)}
+            />
+          );
+        }
+        break;
+      case "storyboarding":
+        return (
+          <StoryboardWorkspace
+            courseId={courseId}
+            courseTitle={title}
+            onBack={() => setActiveNav("overview")}
+            showBackButton={false}
+            onTitleChange={setTitle}
+          />
+        );
+      default:
+        break;
+    }
+
     return <ComingSoonPanel label={activeItem?.label ?? ""} />;
   }
 
+  function openExportDialog() {
+    setShowExportDialog(true);
+  }
+
+  function openPublishDialog() {
+    setPublishResult({});
+    setPublishDialogPhase("confirm");
+  }
+
+  function closePublishDialog() {
+    setPublishDialogPhase(null);
+  }
+
+  async function handleConfirmPublish() {
+    const tenantId = user?._tenantId;
+    if (!courseId || !tenantId) {
+      setPublishResult({ message: "No course or tenant context available." });
+      setPublishDialogPhase("error");
+      return;
+    }
+    setPublishDialogPhase("running");
+    try {
+      const result = await publishCoursePackage(tenantId, courseId);
+      if (result.success) {
+        setPublishResult({ zipName: result.zipName, downloadUrl: result.downloadUrl });
+        setPublishDialogPhase("success");
+      } else {
+        setPublishResult({ message: result.message });
+        setPublishDialogPhase("error");
+      }
+    } catch (err) {
+      setPublishResult({ message: err instanceof Error ? err.message : "Publish failed." });
+      setPublishDialogPhase("error");
+    }
+  }
+
+  function buildPageEditorState(pageId?: string) {
+    return {
+      courseId,
+      title,
+      description,
+      theme: savedThemeName,
+      menu: savedMenuName,
+      ...(pageId ? { pageId } : {}),
+    };
+  }
+
+  function openEditor(pageId?: string) {
+    if (!courseId) return;
+
+    const chosenPageId = (pageId || "").trim();
+    if (chosenPageId) {
+      window.sessionStorage.setItem(`setup:${courseId}:lastPageId`, chosenPageId);
+    }
+
+    navigate(`/course/${courseId}`, {
+      state: buildPageEditorState(chosenPageId || undefined),
+    });
+  }
+
+  function openPreview(startFromCurrentPage: boolean) {
+    if (!courseId) return;
+
+    const savedPageId = (window.sessionStorage.getItem(`setup:${courseId}:lastPageId`) || "").trim();
+    const previewUrl = startFromCurrentPage && savedPageId
+      ? `/course/${courseId}/preview?pageId=${encodeURIComponent(savedPageId)}`
+      : `/course/${courseId}/preview`;
+    navigate(previewUrl);
+  }
+
+  const primaryTopNav: "settings" | "storyboard" | "editor" = activeNav === "storyboarding" ? "storyboard" : "settings";
+
+  useEffect(() => {
+    // Avoid carrying scroll position across panels (e.g. opening Export PDF mid-page).
+    contentScrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [activeNav]);
+
   return (
-    <div className="flex flex-col h-screen bg-white overflow-hidden">
+    <div className="flex flex-col h-screen bg-[var(--life-neutral-020)] overflow-hidden">
       {!courseId && (
-        <div className="mx-4 mt-4 rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]">
+        <div className="mx-4 mt-4 rounded-xl border border-[var(--life-critical-100)] bg-[var(--life-critical-050)] px-4 py-3 text-sm text-[var(--life-critical-600)]">
           No backend course was initialized for this setup flow. Start from Create New Course on the dashboard.
         </div>
       )}
-      {/* ── Header ── */}
-      <header className="h-14 bg-white border-b border-[#e5e7eb] flex items-center shrink-0 px-4 relative z-10">
-        {/* Left: logo + back */}
-        <div className="flex items-center gap-3 w-56 shrink-0">
-          <img src="/adapt-logo.jpeg" alt="Adapt logo" width={32} height={32} className="rounded-lg shrink-0" />
-          <span className="font-semibold text-[#111827] text-sm tracking-tight">Adapt Studio</span>
-        </div>
+      <CommonCourseTopBarRow
+        courseTitle={title}
+        loginName={loginName}
+        activeNav={primaryTopNav}
+        onBack={() => requestGuardedAction(() => {
+          if (window.history.length > 1) navigate(-1);
+          else navigate("/");
+        })}
+        onHome={() => requestGuardedAction(() => navigate("/"))}
+        onOpenCourseSettings={() => handleNavigation("overview")}
+        onOpenStoryboard={() => handleNavigation("storyboarding")}
+        onOpenEditor={() => requestGuardedAction(() => openEditor())}
+        onOpenPreview={() => requestGuardedAction(() => openPreview(false))}
+        previewDisabled={!courseId}
+        editorDisabled={!courseId}
+        previewMode="button"
+      />
 
-        {/* Center: page title */}
-        <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
-          <span className="text-sm font-semibold text-[#111827]">Course Creation Center</span>
-          <span className="text-[#d1d5db]">|</span>
-          <span className="text-sm text-[#6b7280] truncate max-w-[200px]">{title}</span>
-        </div>
+      <GuideDialog
+        open={isCourseGuideOpen}
+        title="Course Settings How-To Guide"
+        description="A practical overview of Course Settings panels, common setup tasks, and how global defaults relate to detailed authoring."
+        panels={COURSE_SETUP_GUIDE_PANELS}
+        sections={COURSE_SETUP_GUIDE_SECTIONS}
+        onClose={() => setIsCourseGuideOpen(false)}
+      />
 
-        {/* Right: actions */}
-        <div className="ml-auto flex items-center gap-2">
-          <Link
-            to="/"
-            className="flex items-center gap-1.5 px-3 py-2 text-sm text-[#6b7280] hover:text-[#111827] hover:bg-[#f3f4f6] rounded-lg transition-colors"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            Back
-          </Link>
-          <button type="button" className="flex items-center gap-2 px-3.5 py-2 text-sm text-[#374151] border border-[#e5e7eb] rounded-lg hover:bg-[#f9fafb] transition-colors">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
-            </svg>
-            Preview
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveNav("export")}
-            className={`flex items-center gap-2 px-3.5 py-2 text-sm border rounded-lg transition-colors ${activeNav === "export" ? "border-[#2d6fa8] bg-[#dbeeff] text-[#2d6fa8] font-medium" : "text-[#374151] border-[#e5e7eb] hover:bg-[#f9fafb]"}`}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Export
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveNav("publish")}
-            className={`flex items-center gap-2 px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors ${activeNav === "publish" ? "border border-[#2d6fa8] bg-[#dbeeff] text-[#2d6fa8]" : "text-white bg-[#2E7FA1] hover:bg-[#266580]"}`}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-            </svg>
-            Publish
-          </button>
-        </div>
-      </header>
-
-      {/* ── Body ── */}
-      <div className="flex flex-1 overflow-hidden">
-
-        {/* ── Left panel ── */}
-        <aside
-          className={`h-full bg-white border-r border-[#e5e7eb] flex flex-col shrink-0 transition-all duration-200 ${collapsed ? "w-14" : "w-56"}`}
-        >
-          {/* Collapse toggle */}
-          <div className={`flex items-center h-12 border-b border-[#e5e7eb] px-2 shrink-0 ${collapsed ? "justify-center" : "justify-end"}`}>
-            <button
-              type="button"
-              onClick={() => setCollapsed((c) => !c)}
-              aria-label={collapsed ? "Expand panel" : "Collapse panel"}
-              title={collapsed ? "Expand panel" : "Collapse panel"}
-              className="p-1.5 rounded-lg text-[#6b7280] hover:bg-[#f3f4f6] transition-colors"
-            >
-              <svg
-                width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                className={`transition-transform duration-200 ${collapsed ? "rotate-180" : ""}`}
-              >
-                <path d="M15 18l-6-6 6-6" />
-              </svg>
-            </button>
+      {/* -- Second Row Header -- */}
+      {/* Hidden on Storyboard: it isn't part of the Course Configuration nav
+          (activeItem resolves to nothing there) and StoryboardTopBar already
+          provides its own Export/Publish-equivalent actions. */}
+      {activeNav !== "storyboarding" && !assetPickerRequest && (
+        <div className="h-[56px] bg-white border-b border-[var(--life-neutral-200)] flex items-center px-4 md:px-6 gap-3 shrink-0 relative z-10">
+          <div className="flex items-center gap-2 text-[var(--life-neutral-850)] min-w-0">
+            <span className="shrink-0 opacity-80">{panelIcon}</span>
+            <span className="text-base font-semibold truncate">{panelHeading}</span>
           </div>
 
-          {/* Nav items */}
-          <nav className="flex flex-col gap-0.5 px-2 pt-3 flex-1 overflow-y-auto pb-4">
-            {NAV_ITEMS.map((item) => {
-              if (item.heading) {
-                return collapsed ? (
-                  <div key={item.id} className="mx-2 my-1 border-t border-[#e5e7eb]" />
-                ) : (
-                  <p key={item.id} className="px-2 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-[#9ca3af]">
-                    {item.label}
-                  </p>
-                );
-              }
-              const isActive = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveNav(item.id)}
-                  title={collapsed ? item.label : undefined}
-                  className={`flex items-center gap-3 px-2 py-2.5 rounded-lg text-sm transition-colors text-left w-full ${
-                    isActive
-                      ? "bg-[#dbeeff] text-[#2d6fa8] font-semibold"
-                      : "text-[#6b7280] hover:bg-[#f3f4f6] hover:text-[#374151]"
-                  }`}
-                >
-                  <span className="shrink-0">{item.icon}</span>
-                  {!collapsed && (
-                    <span className="truncate leading-tight">{item.label}</span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+        <div className="ml-auto flex items-center gap-4">
+          <div id="setup-save-button-slot" className="flex items-center" />
+          {canExportCourse && (
+            <ExportMenu
+              disabled={!courseId || !user?._tenantId}
+              exportSourceLoading={exportingSource}
+              onExportSource={() => requestGuardedAction(() => triggerExportSource())}
+              onExportPdf={() => handleNavigation("export-pdf")}
+            />
+          )}
 
-          {/* Skip to editor — bottom */}
-          {!collapsed && (
-            <div className="px-3 pb-4 border-t border-[#e5e7eb] pt-3 shrink-0">
+            <PublishMenuButton
+              active={activeNav === "publish"}
+              onSelectPreflight={() => handleNavigation("publish")}
+              onSelectPublish={() => requestGuardedAction(openPublishDialog)}
+            />
+            <button
+              type="button"
+              onClick={() => setIsCourseGuideOpen(true)}
+              className="life-btn life-btn--ghost !px-3"
+              aria-haspopup="dialog"
+              aria-expanded={isCourseGuideOpen}
+            >
+              <Lightbulb size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span>How-To Guide</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* -- Body -- */}
+      <div className="flex flex-1 overflow-hidden min-h-0">
+
+        {/* -- Left panel -- */}
+        {/* Hidden on Storyboard (ADAPT-3785): the Storyboard workspace is not
+            one of this sidebar's nav items and ships its own full-bleed chrome
+            (StoryboardTopBar) per the Figma design — showing Course
+            Configuration alongside it duplicated navigation/export actions.
+            Course Configuration itself is unaffected on every other tab. */}
+        {activeNav !== "storyboarding" && !assetPickerRequest && (
+        <aside
+          className={`h-full bg-white border-r border-[var(--life-neutral-200)] flex flex-col shrink-0 transition-all duration-200 ${collapsed ? "w-16" : "w-[256px]"}`}
+        >
+          {/* Collapse toggle */}
+          <div className={`flex items-center h-14 border-b border-[var(--life-neutral-200)] px-4 shrink-0 ${collapsed ? "justify-center" : "justify-between"}`}>
+            {!collapsed && (
+              <div>
+                <p className="text-[13px] leading-none font-bold text-[#1f1f1f] tracking-tight">Course Configuration</p>
+              </div>
+            )}
+            <div className="relative">
               <button
                 type="button"
-                disabled={!courseId}
-                onClick={() => navigate(`/course/${courseId}`)}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#6b7280] hover:text-[#2d6fa8] hover:bg-[#f3f4f6] rounded-lg transition-colors border border-[#e5e7eb]"
+                onClick={() => setCollapsed((c) => !c)}
+                aria-label={collapsed ? "Expand panel" : "Collapse panel"}
+                aria-expanded={!collapsed}
+                data-tooltip={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="life-icon-btn life-tooltip--right"
               >
-                Skip to Editor
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12h14M12 5l7 7-7 7" />
+                <svg
+                  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                  className={`transition-transform duration-200 ${collapsed ? "rotate-180" : ""}`}
+                >
+                  <path d="M15 18l-6-6 6-6" />
                 </svg>
               </button>
             </div>
-          )}
-        </aside>
+          </div>
 
-        {/* ── Right content panel ── */}
-        <main className={`flex-1 overflow-hidden ${activeNav === "menu" || activeNav === "navigation" ? "" : "overflow-y-auto px-8 py-8 min-h-0"}`}>
-          {renderPanel()}
+          {/* Nav items */}
+          <nav className="flex flex-col gap-0.5 px-0 pt-2 flex-1 overflow-y-auto pb-4">
+            {collapsed ? (
+              NAV_GROUPS.map((group) => (
+                <div key={group.id}>
+                  <div className="mx-3 my-2 border-t border-[var(--life-neutral-100)]" />
+                  {group.items.map((item) => {
+                    const isActive = activeNav === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleNavigation(item.id)}
+                        aria-label={item.label}
+                        aria-current={isActive ? "page" : undefined}
+                        data-tooltip={item.label}
+                        className="relative flex items-center justify-center w-full py-1.5 cursor-pointer life-tooltip--right"
+                      >
+                        <span
+                          className={`life-icon-btn ${
+                            isActive ? "!bg-[var(--life-primary-100)] !text-[var(--life-primary-700)]" : ""
+                          }`}
+                        >
+                          <span className="shrink-0">{item.icon}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))
+            ) : (
+              NAV_GROUPS.map((group) => {
+                const groupExpanded = expandedGroups[group.id] ?? true;
+                const groupIsActive = group.items.some((item) => item.id === activeNav);
+                return (
+                  <div key={group.id} className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group.id)}
+                      aria-expanded={groupExpanded}
+                      data-active={groupIsActive}
+                      className="life-navrail-group"
+                    >
+                      <span>{group.label}</span>
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`transition-transform duration-200 ${groupExpanded ? "" : "-rotate-90"}`}
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+
+                    {groupExpanded && group.items.map((item) => {
+                      const isActive = activeNav === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleNavigation(item.id)}
+                          aria-current={isActive ? "page" : undefined}
+                          className="life-navrail-item"
+                        >
+                          <span className="shrink-0">{item.icon}</span>
+                          <span className="font-[var(--font-family-primary)] text-[var(--text-p)] font-[var(--font-weight-regular)] leading-[1.5] whitespace-nowrap overflow-hidden text-ellipsis">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })
+            )}
+          </nav>
+
+        </aside>
+        )}
+
+        {/* -- Right content panel -- */}
+        <main ref={contentScrollRef} data-studio-settings-view={activeNav} className={`flex-1 min-h-0 min-w-0 bg-[var(--life-neutral-020)] ${fullCanvasPanels.has(activeNav) || activeNav === "storyboarding" || activeNav === "translation" ? "flex flex-col overflow-hidden" : "overflow-y-auto px-8 py-8"}`}>
+          <PageTransitionBoundary key={activeNav}>
+            {renderPanel()}
+          </PageTransitionBoundary>
         </main>
       </div>
+
+      {assetPickerRequest ? (
+        <div className="fixed inset-0 z-[90] bg-[var(--life-neutral-020)]">
+          <AssetManagementWorkspace
+            pickerMode
+            pickerAssetType={assetPickerRequest.assetType}
+            pickerTitle={assetPickerRequest.title}
+            pickerDescription={assetPickerRequest.description}
+            hideAssistant
+            onCancelPick={() => setAssetPickerRequest(null)}
+            onPickAsset={(asset: AssetPickerResult) => {
+              assetPickerRequest.onSelect(asset);
+              setAssetPickerRequest(null);
+            }}
+          />
+        </div>
+      ) : null}
+      {showExportDialog && <ExportDialog onClose={() => setShowExportDialog(false)} />}
+
+      {publishDialogPhase && (
+        <PublishCourseDialog
+          phase={publishDialogPhase}
+          courseTitle={title}
+          zipName={publishResult.zipName}
+          downloadUrl={publishResult.downloadUrl}
+          errorMessage={publishResult.message}
+          onConfirm={() => void handleConfirmPublish()}
+          onClose={closePublishDialog}
+        />
+      )}
       <AiAssistant context="Course Creation Center" suggestions={[
         'How do I set up my course structure?',
         'What does the Preflight Validator check?',
         'How do I configure SCORM tracking?',
       ]} />
+      {exportPopup && <ExportStatusPopup status={exportPopup.status} message={exportPopup.message} />}
     </div>
   );
 }
