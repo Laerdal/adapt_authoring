@@ -687,3 +687,20 @@ html, body {
 .ai-tutor-bubble-content .ai-tutor-link:hover {
   opacity: 0.75;
 }
+
+/* Sam widget — "Thinking…" shimmer (Figma: Samaritan AI loading state). */
+.sam-shimmer {
+  background: linear-gradient(90deg, #5e5e5e 0%, #5e5e5e 35%, #c9c9c9 50%, #5e5e5e 65%, #5e5e5e 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sam-shimmer 1.6s linear infinite;
+}
+@keyframes sam-shimmer {
+  from { background-position: 100% 0; }
+  to   { background-position: -100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sam-shimmer { animation: none; color: #5e5e5e; background: none; }
+}

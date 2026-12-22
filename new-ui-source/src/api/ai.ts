@@ -137,3 +137,22 @@ export async function aiTutorClearHistory(): Promise<void> {
     throw new Error(res.error || "Failed to clear AI Tutor history.");
   }
 }
+
+// Daily usage for the "38 of 50 credits left today" line in the Sam widget.
+// Expected route: GET /api/ai-tutor/credits → { success, data: { remaining, limit } }.
+// Returns null when the service doesn't expose it, so the widget just hides the line.
+export interface AiTutorCredits {
+  remaining: number;
+  limit: number;
+}
+
+export async function aiTutorCredits(): Promise<AiTutorCredits | null> {
+  try {
+    const res = await apiClient.get<AiTutorEnvelope<AiTutorCredits>>("/api/ai-tutor/credits");
+    const d = res?.data;
+    if (res?.success && d && Number.isFinite(d.remaining) && Number.isFinite(d.limit)) return d;
+  } catch {
+    // endpoint missing / not signed in — hide the credits line
+  }
+  return null;
+}

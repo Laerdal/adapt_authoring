@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // Global "Samaritan Assistance" chat widget — the floating action button on
 // Home / Setup / User / Template / Plugin Management pages.
 //
@@ -18,36 +19,54 @@
 // on a *white* background (light-mode SVG at
 // `public/assets/icons/Samaritan-icon-light-mode.svg`).
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowUp, AudioLines, Check, CircleAlert, Copy, Ellipsis, LayoutGrid, List, MessageSquarePlus, MousePointerClick,
+  PanelRightClose, Paperclip, Plus, RefreshCw, Settings, Square, ThumbsDown, ThumbsUp, Volume2, X, Mic,
+} from 'lucide-react'
 import SamaritanIcon from '@/components/storyboard/SamaritanIcon'
-import { aiTutorChat, aiTutorClearHistory, type CitationBadge } from '@/api/ai'
+import { aiTutorChat, aiTutorClearHistory, aiTutorCredits, type AiTutorContext, type AiTutorCredits } from '@/api/ai'
+import SamAttachMenu, {
+  attachmentId, captureScreenshot, capturePhoto, pickPageElement, readUploadedFile,
+  type AttachAction, type SamAttachment,
+} from './sam/SamAttachMenu'
+import SamHistorySlideOver from './sam/SamHistorySlideOver'
+import SamSettingsSlideOver from './sam/SamSettingsSlideOver'
+import SamVoiceDialog from './sam/SamVoiceDialog'
+import {
+  conversationTitle, loadSamHistory, loadSamSettings, newConversationId, saveSamHistory, saveSamSettings,
+  type SamConversation, type SamMessage, type SamSettings,
+} from './sam/samStorage'
+import {
+  MIC_BLOCKED_MESSAGE, MIC_UNSUPPORTED_MESSAGE, canSpeak, getRecognitionCtor, requestMic, speak, stopSpeaking,
+  type SpeechRecognitionLike,
+} from './sam/speech'
+
+// Reused from Asset Management; lazy to avoid a circular import (that page renders this widget).
+const AssetPickerModal = lazy(() => import('./AssetPickerModal'))
 
 interface AiAssistantProps {
   context?: string
   suggestions?: string[]
+  /** When provided, AI replies show Dismiss / "Use suggestion" and call this with the reply text. */
+  onUseSuggestion?: (text: string) => void
 }
 
+// Figma "Adapt 2026" — Samaritan AI: quick-start chips.
 const DEFAULT_SUGGESTIONS = [
-  'How do I add a component?',
-  "Block vs Article — what's the difference?",
-  'How do I preview my course?',
+  'Think for longer',
+  'Draft course objectives',
+  'Outline a course',
+  'Review my course',
+  'Ask me a question',
+  'Interview me',
+  'Make a quiz',
 ]
 
 const SAMARITAN_LEARN_MORE_URL =
   'https://life.laerdal.com/5d20fd236/p/920ebb-samaritan/b/080590'
 
-const INITIAL_GREETING =
-  "Hi! I\u2019m your AI Assistant. I can help you with anything in the Adapt " +
-  'Authoring Tool \u2014 creating courses, adding components, previewing, ' +
-  'publishing, and more.\n\nWhat would you like to know?'
-
-const CLEARED_GREETING = 'Conversation cleared. What would you like to know?'
-
-interface ChatEntry {
-  role: 'ai' | 'user'
-  text: string
-  citationBadges?: CitationBadge[]
-}
+const GREETING = 'Hi, I\u2019m Sam. What are you working on?'
 
 // ── URL sanitisation (ported verbatim from the legacy chatPanelView.js) ──
 // Blocks `javascript:` / `data:` / `vbscript:` schemes; allows absolute
@@ -171,214 +190,659 @@ function formatMessage(text: string): string {
 export default function AiAssistant({
   context = 'Dashboard',
   suggestions = DEFAULT_SUGGESTIONS,
+  onUseSuggestion,
 }: AiAssistantProps) {
-  const [open, setOpen]         = useState(false)
+  const [open, setOpen] = useState(false)
+  const [view, setView] = useState<'chat' | 'history' | 'settings'>('chat')
   const [helpOpen, setHelpOpen] = useState(false)
-  const [input, setInput]       = useState('')
-  const [busy, setBusy]         = useState(false)
-  const [messages, setMessages] = useState<ChatEntry[]>([
-    { role: 'ai', text: INITIAL_GREETING },
-  ])
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [includeContext, setIncludeContext] = useState(true)
+  const [messages, setMessages] = useState<SamMessage[]>([{ role: 'ai', text: GREETING }])
+  const [settings, setSettings] = useState<SamSettings>(loadSamSettings)
+  const [history, setHistory] = useState<SamConversation[]>(loadSamHistory)
+  const [credits, setCredits] = useState<AiTutorCredits | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [attachments, setAttachments] = useState<SamAttachment[]>([])
+  const [attachOpen, setAttachOpen] = useState(false)
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [dictating, setDictating] = useState(false)
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null)
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  const [moreIdx, setMoreIdx] = useState<number | null>(null)
+
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const messagesRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
+  const convIdRef = useRef(newConversationId())
+  const skipPersistRef = useRef(false)
+  const reqRef = useRef(0)
+  const pickRef = useRef<{ cancel: () => void } | null>(null)
+  const recRef = useRef<SpeechRecognitionLike | null>(null)
 
-  const showChips = messages.length <= 1 && !busy
+  const started = messages.some((m) => m.role === 'user')
+  const showChips = !started && !busy && view === 'chat'
 
-  // Auto-scroll to newest message.
+  // ── Effects ────────────────────────────────────────────────────────────
   useEffect(() => {
     const el = messagesRef.current
     if (el) el.scrollTop = el.scrollHeight
   }, [messages, busy])
 
-  // Focus input when the panel opens.
   useEffect(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 50)
-  }, [open])
+    if (open && view === 'chat') setTimeout(() => inputRef.current?.focus(), 50)
+  }, [open, view])
 
-  // Auto-grow textarea.
+  const refreshCredits = useCallback(() => {
+    void aiTutorCredits().then(setCredits)
+  }, [])
+  useEffect(() => {
+    if (open) refreshCredits()
+  }, [open, refreshCredits])
+
+  // Save the running conversation into history (keeps a user-renamed title).
+  useEffect(() => {
+    if (!started) return
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false
+      return
+    }
+    setHistory((prev) => {
+      const id = convIdRef.current
+      const existing = prev.find((c) => c.id === id)
+      const next = [
+        { id, title: existing?.title ?? conversationTitle(messages), updatedAt: Date.now(), messages },
+        ...prev.filter((c) => c.id !== id),
+      ]
+      saveSamHistory(next)
+      return next
+    })
+  }, [messages, started])
+
+  // Escape: close menu → slide-over.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || voiceOpen || helpOpen || libraryOpen || picking) return
+      if (attachOpen) setAttachOpen(false)
+      else if (view !== 'chat') setView('chat')
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, attachOpen, view, voiceOpen, helpOpen, libraryOpen, picking])
+
+  // Close the attach / "more" menus on outside click.
+  useEffect(() => {
+    if (!attachOpen && moreIdx === null) return
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement
+      if (attachOpen && !t.closest('[data-sam-attach]')) setAttachOpen(false)
+      if (moreIdx !== null && !t.closest('[data-sam-more]')) setMoreIdx(null)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [attachOpen, moreIdx])
+
+  // Stop any dictation / read-aloud / picking when the widget unmounts.
+  useEffect(
+    () => () => {
+      recRef.current?.abort()
+      stopSpeaking()
+      pickRef.current?.cancel()
+    },
+    []
+  )
+
+  const routeHint = useMemo(() => context.toLowerCase().replace(/\s+/g, '-'), [context])
+
+  // ── Sending ────────────────────────────────────────────────────────────
+  const send = useCallback(
+    async (rawText?: string, opts?: { chip?: boolean }): Promise<string | null> => {
+      const msg = (rawText ?? input).trim()
+      if (!msg || busy) return null
+      const reqId = ++reqRef.current
+      const sentAttachments = attachments
+      setMessages((prev) => [...prev, { role: 'user', text: msg, chip: opts?.chip }])
+      setInput('')
+      setAttachments([])
+      setNotice(null)
+      if (inputRef.current) inputRef.current.style.height = 'auto'
+      setBusy(true)
+
+      const ctx: AiTutorContext = { route: includeContext ? routeHint : '', courseName: '' }
+      const prefs: Record<string, unknown> = {
+        answerLength: settings.answerLength,
+        useEarlierChats: settings.useEarlierChats,
+        allowOverwrite: settings.allowOverwrite,
+      }
+      if (settings.callMe.trim()) prefs.callMe = settings.callMe.trim()
+      if (settings.howToAnswer.trim()) prefs.howToAnswer = settings.howToAnswer.trim()
+      if (settings.aboutMe.trim()) prefs.aboutMe = settings.aboutMe.trim()
+      ctx.preferences = prefs
+      if (sentAttachments.length) {
+        ctx.attachments = sentAttachments.map((a) => ({ kind: a.kind, name: a.name, text: a.text }))
+      }
+
+      try {
+        const { reply, citationBadges } = await aiTutorChat(msg, ctx)
+        if (reqRef.current !== reqId) return null // stopped by the user
+        const text = reply?.trim() || "Sorry, I didn't get a response. Please try again."
+        setMessages((prev) => [
+          ...prev,
+          { role: 'ai', text, citationBadges, suggestion: !!onUseSuggestion },
+        ])
+        refreshCredits()
+        return text
+      } catch (err) {
+        if (reqRef.current !== reqId) return null
+        const detail = err instanceof Error ? err.message : String(err)
+        setMessages((prev) => [...prev, { role: 'ai', text: `Something went wrong. ${detail}` }])
+        return null
+      } finally {
+        if (reqRef.current === reqId) {
+          setBusy(false)
+          setTimeout(() => inputRef.current?.focus(), 50)
+        }
+      }
+    },
+    [input, busy, attachments, includeContext, routeHint, settings, onUseSuggestion, refreshCredits]
+  )
+  const sendRef = useRef(send)
+  sendRef.current = send
+  const askForVoice = useCallback((text: string) => sendRef.current(text), [])
+
+  const stop = () => {
+    reqRef.current++
+    setBusy(false)
+  }
+
   function handleTextareaChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     setInput(e.target.value)
     const el = e.target
     el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, 80) + 'px'
-  }
-
-  // The server's `context.route` is used to bias grounding (dashboard →
-  // live course data). We derive a route hint from the page's context prop.
-  const routeHint = useMemo(() => context.toLowerCase().replace(/\s+/g, '-'), [context])
-
-  async function send(rawText?: string) {
-    const msg = (rawText ?? input).trim()
-    if (!msg || busy) return
-    setMessages((prev) => [...prev, { role: 'user', text: msg }])
-    setInput('')
-    if (inputRef.current) inputRef.current.style.height = 'auto'
-    setBusy(true)
-    try {
-      const { reply, citationBadges } = await aiTutorChat(msg, {
-        route: routeHint,
-        courseName: '',
-      })
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'ai',
-          text: reply?.trim() || "Sorry, I didn't get a response. Please try again.",
-          citationBadges,
-        },
-      ])
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err)
-      setMessages((prev) => [
-        ...prev,
-        { role: 'ai', text: `Something went wrong. ${detail}` },
-      ])
-    } finally {
-      setBusy(false)
-      setTimeout(() => inputRef.current?.focus(), 50)
-    }
+    el.style.height = Math.min(el.scrollHeight, 96) + 'px'
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      send()
+      void send()
     }
   }
 
+  // ── Conversations ──────────────────────────────────────────────────────
   async function newChat() {
     if (busy) return
-    setMessages([{ role: 'ai', text: CLEARED_GREETING }])
+    reqRef.current++
+    stopSpeaking()
+    setSpeakingIdx(null)
+    convIdRef.current = newConversationId()
+    setMessages([{ role: 'ai', text: GREETING }])
     setInput('')
-    // Keep sending disabled for the duration of the clear request — otherwise
-    // a message typed immediately after "New Chat" could race the in-flight
-    // /history/clear call, either landing against stale history or getting
-    // wiped out by a clear that resolves after it.
-    setBusy(true)
+    setAttachments([])
+    setNotice(null)
+    setView('chat')
+    setBusy(true) // block sending until the server-side history reset lands
     try {
       await aiTutorClearHistory()
     } catch {
-      // ignore — nothing actionable for the user here
+      // nothing actionable for the user here
     } finally {
       setBusy(false)
     }
   }
 
+  function openConversation(id: string) {
+    const conv = history.find((c) => c.id === id)
+    if (!conv) return
+    reqRef.current++
+    setBusy(false)
+    stopSpeaking()
+    skipPersistRef.current = true
+    convIdRef.current = conv.id
+    setMessages(conv.messages)
+    setView('chat')
+  }
+
+  function renameConversation(id: string, title: string) {
+    setHistory((prev) => {
+      const next = prev.map((c) => (c.id === id ? { ...c, title } : c))
+      saveSamHistory(next)
+      return next
+    })
+  }
+
+  function deleteConversation(id: string) {
+    setHistory((prev) => {
+      const next = prev.filter((c) => c.id !== id)
+      saveSamHistory(next)
+      return next
+    })
+    if (id === convIdRef.current) void newChat()
+  }
+
+  function updateSettings(next: SamSettings) {
+    setSettings(next)
+    saveSamSettings(next)
+  }
+
+  // ── Voice: dictation into the text field ───────────────────────────────
+  async function toggleDictation() {
+    if (dictating) {
+      recRef.current?.stop()
+      return
+    }
+    const access = await requestMic()
+    if (access !== 'granted') {
+      setNotice(access === 'blocked' ? MIC_BLOCKED_MESSAGE : MIC_UNSUPPORTED_MESSAGE)
+      return
+    }
+    const Ctor = getRecognitionCtor()
+    if (!Ctor) return
+    const rec = new Ctor()
+    rec.lang = navigator.language || 'en-US'
+    rec.continuous = false
+    rec.interimResults = true
+    const base = input ? input.replace(/\s*$/, ' ') : ''
+    rec.onresult = (e: any) => {
+      let text = ''
+      for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript
+      setInput(base + text)
+    }
+    rec.onerror = (e: any) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setNotice(MIC_BLOCKED_MESSAGE)
+    }
+    rec.onend = () => setDictating(false)
+    recRef.current = rec
+    setNotice(null)
+    setDictating(true)
+    try {
+      rec.start()
+    } catch {
+      setDictating(false)
+    }
+  }
+
+  // ── Attachments ────────────────────────────────────────────────────────
+  const addAttachment = (a: SamAttachment) => setAttachments((prev) => [...prev, a])
+  const removeAttachment = (id: string) => setAttachments((prev) => prev.filter((a) => a.id !== id))
+
+  async function handleAttach(action: AttachAction) {
+    setAttachOpen(false)
+    setNotice(null)
+    try {
+      if (action === 'upload') {
+        fileRef.current?.click()
+      } else if (action === 'library') {
+        setLibraryOpen(true)
+      } else if (action === 'point') {
+        setPicking(true)
+        const picker = pickPageElement()
+        pickRef.current = picker
+        const picked = await picker.promise
+        pickRef.current = null
+        setPicking(false)
+        if (picked) addAttachment(picked)
+      } else if (action === 'screenshot') {
+        addAttachment(await captureScreenshot())
+      } else if (action === 'camera') {
+        addAttachment(await capturePhoto())
+      }
+    } catch (err) {
+      setPicking(false)
+      const name = err instanceof DOMException ? err.name : ''
+      setNotice(
+        name === 'NotAllowedError'
+          ? 'Permission was denied. Allow access in your browser, then try again.'
+          : err instanceof Error
+            ? err.message
+            : 'Couldn’t add that. Please try again.'
+      )
+    }
+  }
+
+  async function handleFiles(files: FileList | null) {
+    if (!files?.length) return
+    try {
+      for (const f of Array.from(files)) addAttachment(await readUploadedFile(f))
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Couldn’t read that file.')
+    }
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  // ── Reply actions ──────────────────────────────────────────────────────
+  function toggleSpeak(idx: number, text: string) {
+    if (speakingIdx === idx) {
+      stopSpeaking()
+      setSpeakingIdx(null)
+      return
+    }
+    setSpeakingIdx(idx)
+    speak(text, () => setSpeakingIdx((cur) => (cur === idx ? null : cur)))
+  }
+
+  async function copyReply(idx: number, text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedIdx(idx)
+      setTimeout(() => setCopiedIdx((cur) => (cur === idx ? null : cur)), 1500)
+    } catch {
+      setNotice('Couldn’t copy to the clipboard.')
+    }
+  }
+
+  function rate(idx: number, value: 'up' | 'down') {
+    setMessages((prev) =>
+      prev.map((m, i) => (i === idx ? { ...m, feedback: m.feedback === value ? undefined : value } : m))
+    )
+  }
+
+  function tryAgain(idx: number) {
+    setMoreIdx(null)
+    const prevUser = [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user')
+    if (prevUser) void send(prevUser.text, { chip: prevUser.chip })
+  }
+
+  function dismissSuggestion(idx: number) {
+    setMessages((prev) => prev.map((m, i) => (i === idx ? { ...m, suggestion: false } : m)))
+  }
+
+  function useSuggestion(idx: number, text: string) {
+    onUseSuggestion?.(text)
+    dismissSuggestion(idx)
+  }
+
+  // ── Styles shared below ────────────────────────────────────────────────
+  const iconBtn =
+    'flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--life-color-text-default,#1a1a1a)] transition-colors hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)] disabled:opacity-40 disabled:cursor-not-allowed'
+  const chipStyle: React.CSSProperties = {
+    background: 'var(--life-color-bg-fill-inverse-hover, #fff)',
+    border: 'var(--life-border-md, 2px) solid var(--life-color-border-subtle, #ccc)',
+    color: 'var(--life-color-text-subtle, #5e5e5e)',
+    fontSize: 'var(--life-font-ui-font-size-xs, 14px)',
+    lineHeight: 'var(--life-font-ui-line-height-sm, 20px)',
+  }
+  const replyBtn =
+    'flex h-8 w-8 items-center justify-center rounded-full text-[var(--life-color-text-subtle,#5e5e5e)] hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)] hover:text-[var(--life-color-text-default,#1a1a1a)]'
+  const fieldBtn =
+    'flex h-8 w-8 items-center justify-center rounded-full text-[var(--life-color-text-subtle,#5e5e5e)] hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)] disabled:opacity-40'
+
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
-
-      {/* Panel */}
+    <div data-sam-widget className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+      {/* Panel — Figma "Adapt 2026" node 1979:2518 (LifeSamaritanPanel) */}
       {open && (
-        <div className="w-[360px] max-h-[560px] bg-white rounded-2xl shadow-2xl border border-[var(--life-neutral-100)] flex flex-col overflow-hidden">
-
-          {/* Header — white background so the branded Samaritan mark reads correctly */}
-          <div className="flex items-center gap-3 px-4 py-3.5 bg-white border-b border-[#eef0f4] shrink-0">
-            <div className="w-9 h-9 rounded-full bg-white ring-1 ring-[#eadff7] flex items-center justify-center shrink-0">
+        <div
+          className="relative flex flex-col overflow-hidden w-[432px] max-w-[calc(100vw-48px)] h-[720px] max-h-[calc(100vh-120px)]"
+          style={{
+            background: 'var(--life-color-bg-fill-inverse-hover, #fff)',
+            border: 'var(--life-border-sm, 1px) solid var(--life-color-border-subtle, #ccc)',
+            borderRadius: 'var(--life-radius-xl, 16px)',
+            boxShadow: '0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a',
+            fontFamily: 'var(--life-font-family, Lato, sans-serif)',
+          }}
+        >
+          {/* Header */}
+          <div
+            className="flex items-center shrink-0 min-h-[40px] gap-1"
+            style={{ padding: 'var(--life-space-150, 12px) var(--life-space-200, 16px) 0 var(--life-space-300, 24px)' }}
+          >
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              title="About Samaritan"
+              aria-label="About Samaritan"
+              className="flex h-6 items-center gap-1 pr-2"
+            >
               <SamaritanIcon className="h-6 w-6" />
-            </div>
-            <span className="font-semibold text-[var(--life-base-black)] text-sm flex-1">AI Assistant</span>
-
-            {/* Help — Samaritan intro popup */}
-            <button type="button" onClick={() => setHelpOpen(true)} title="About Samaritan" aria-label="About Samaritan"
-              className="p-1.5 rounded-lg text-[#666] hover:text-[var(--life-base-black)] hover:bg-[#f3f0fa] transition-colors">
-              <svg width="15" height="15" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12 16C12 16.5523 11.5523 17 11 17C10.4477 17 10 16.5523 10 16C10 15.4477 10.4477 15 11 15C11.5523 15 12 15.4477 12 16Z" fill="currentColor"/>
-                <path d="M9.5 8.5C9.5 7.67157 10.1716 7 11 7C11.8284 7 12.5 7.67157 12.5 8.5C12.5 8.90672 12.3394 9.27391 12.0761 9.54503C11.9995 9.62385 11.9122 9.71095 11.8184 9.80462C11.5072 10.1151 11.1239 10.4977 10.8189 10.8896C10.4067 11.4192 10 12.1264 10 13C10 13.5523 10.4477 14 11 14C11.5523 14 12 13.5523 12 13C12 12.769 12.1052 12.4932 12.3972 12.118C12.6184 11.8338 12.8705 11.5819 13.1583 11.2943C13.2702 11.1826 13.3877 11.0652 13.5106 10.9386C14.122 10.3093 14.5 9.44778 14.5 8.5C14.5 6.567 12.933 5 11 5C9.067 5 7.5 6.567 7.5 8.5C7.5 9.05228 7.94772 9.5 8.5 9.5C9.05229 9.5 9.5 9.05228 9.5 8.5Z" fill="currentColor"/>
-                <path d="M11 22C17.0751 22 22 17.0751 22 11C22 4.92487 17.0751 0 11 0C4.92487 0 0 4.92487 0 11C0 17.0751 4.92487 22 11 22ZM11 20C6.02944 20 2 15.9706 2 11C2 6.02944 6.02944 2 11 2C15.9706 2 20 6.02944 20 11C20 15.9706 15.9706 20 11 20Z" fill="currentColor"/>
-              </svg>
+              <span
+                className="font-bold"
+                style={{
+                  fontSize: 'var(--life-font-content-font-size-paragraph, 16px)',
+                  lineHeight: 'var(--life-font-ui-line-height-md, 24px)',
+                  color: 'var(--life-color-text-samaritan, #9a429a)',
+                }}
+              >
+                Sam
+              </span>
             </button>
 
-            {/* New chat — disabled while a reply is in flight so it can't race
-                with `send`'s pending response landing in a just-cleared chat. */}
-            <button type="button" onClick={newChat} disabled={busy} title="New conversation" aria-label="New chat"
-              className="p-1.5 rounded-lg text-[#666] hover:text-[var(--life-base-black)] hover:bg-[#f3f0fa] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
+            <button
+              type="button"
+              onClick={newChat}
+              disabled={busy}
+              title="New chat"
+              aria-label="New chat"
+              className={iconBtn}
+              style={{ background: 'var(--life-color-bg-surface-primary, #d4e9f2)' }}
+            >
+              <MessageSquarePlus className="h-6 w-6" strokeWidth={1.75} />
+            </button>
+            <button type="button" onClick={() => setView('history')} title="Chat history" aria-label="Chat history" className={iconBtn}>
+              <List className="h-6 w-6" strokeWidth={1.75} />
+            </button>
+            <button type="button" onClick={() => setView('settings')} title="Sam settings" aria-label="Sam settings" className={iconBtn}>
+              <Settings className="h-6 w-6" strokeWidth={1.75} />
             </button>
 
-            {/* Close */}
-            <button type="button" onClick={() => setOpen(false)} title="Close" aria-label="Close AI assistant"
-              className="p-1.5 rounded-lg text-[#666] hover:text-[var(--life-base-black)] hover:bg-[#f3f0fa] transition-colors">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
+            <div className="flex-1" />
 
-          {/* Context strip */}
-          <div className="px-4 py-2 bg-[#f7f4fd] border-b border-[#eadff7] shrink-0">
-            <span className="text-xs font-semibold text-[#6b4fa8]">You're in: {context}</span>
+            <button type="button" onClick={() => setOpen(false)} title="Collapse panel" aria-label="Collapse panel" className={iconBtn}>
+              <PanelRightClose className="h-6 w-6" strokeWidth={1.75} />
+            </button>
+            <button type="button" onClick={() => setOpen(false)} title="Close" aria-label="Close AI assistant" className={iconBtn}>
+              <X className="h-6 w-6" strokeWidth={1.75} />
+            </button>
           </div>
 
           {/* Messages */}
-          <div ref={messagesRef} className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-3 min-h-0">
-            {messages.map((msg, i) => (
-              <div key={i} className={`flex items-start gap-2.5 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                {msg.role === 'ai' ? (
-                  <div className="w-8 h-8 rounded-full bg-white ring-1 ring-[#eadff7] flex items-center justify-center shrink-0 mt-0.5">
-                    <SamaritanIcon className="h-5 w-5" />
-                  </div>
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[#6b4fa8] text-white flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-semibold">
-                    You
-                  </div>
-                )}
-                <div
-                  className={`px-4 py-3 rounded-2xl text-sm leading-relaxed max-w-[260px] break-words ${
-                    msg.role === 'ai'
-                      ? 'bg-[#f5f0ff] text-[#3b2a6e]'
-                      : 'bg-[#6b4fa8] text-white ml-auto'
-                  }`}
-                >
-                  <div
-                    className="ai-tutor-bubble-content"
-                    // Rendered HTML is produced only by our sanitising formatter
-                    // (URLs re-normalised, all raw user/AI text HTML-escaped).
-                    dangerouslySetInnerHTML={{ __html: formatMessage(msg.text) }}
-                  />
-                  {msg.role === 'ai' && msg.citationBadges && msg.citationBadges.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {msg.citationBadges.slice(0, 4).map((b, bi) =>
-                        b.label ? (
-                          <span
-                            key={bi}
-                            className="inline-block px-2 py-0.5 text-[10px] font-semibold rounded-full bg-white text-[#4b3a7c] border border-[#c4b5f4]"
-                          >
-                            {b.label}
-                          </span>
-                        ) : null
+          <div
+            ref={messagesRef}
+            className="flex-1 min-h-0 overflow-y-auto flex flex-col"
+            style={{
+              gap: 'var(--life-space-200, 16px)',
+              padding: `${started ? 'var(--life-space-200, 16px)' : 'var(--life-space-400, 32px)'} var(--life-space-300, 24px) var(--life-space-200, 16px)`,
+            }}
+          >
+            {started && (
+              <p
+                className="text-center"
+                style={{ fontSize: 12, lineHeight: '16px', color: 'var(--life-color-text-subtle, #5e5e5e)' }}
+              >
+                Sam is AI and can make mistakes. Please double-check responses.
+              </p>
+            )}
+
+            {messages.map((msg, i) => {
+              if (msg.role === 'user') {
+                return (
+                  <div key={i} className="flex justify-end">
+                    <div
+                      className="max-w-[85%] break-words"
+                      style={{
+                        background: 'var(--life-color-bg-surface-subtle, #f2f2f2)',
+                        borderRadius: 'var(--life-radius-lg, 12px)',
+                        padding: 'var(--life-space-150, 12px) var(--life-space-200, 16px)',
+                        fontSize: 'var(--life-font-ui-font-size-xs, 14px)',
+                        lineHeight: 'var(--life-font-ui-line-height-md, 24px)',
+                        color: 'var(--life-color-text-default, #1a1a1a)',
+                      }}
+                    >
+                      {msg.chip ? (
+                        <span className="inline-flex h-8 items-center gap-1 rounded-full px-3" style={chipStyle}>
+                          <LayoutGrid className="h-5 w-5" strokeWidth={1.75} />
+                          {msg.text}
+                        </span>
+                      ) : (
+                        <span className="whitespace-pre-wrap">{msg.text}</span>
                       )}
+                    </div>
+                  </div>
+                )
+              }
+              const isGreeting = i === 0
+              return (
+                <div key={i} className="flex flex-col" style={{ gap: 'var(--life-space-150, 12px)' }}>
+                  <div
+                    className="break-words"
+                    style={{
+                      fontSize: 'var(--life-font-ui-font-size-xs, 14px)',
+                      lineHeight: 'var(--life-font-ui-line-height-md, 24px)',
+                      color: 'var(--life-color-text-default, #1a1a1a)',
+                    }}
+                  >
+                    <div
+                      className="ai-tutor-bubble-content"
+                      // Rendered HTML is produced only by our sanitising formatter
+                      // (URLs re-normalised, all raw user/AI text HTML-escaped).
+                      dangerouslySetInnerHTML={{ __html: formatMessage(msg.text) }}
+                    />
+                    {msg.citationBadges && msg.citationBadges.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {msg.citationBadges.slice(0, 4).map((b, bi) =>
+                          b.label ? (
+                            <span
+                              key={bi}
+                              className="inline-block rounded-full border bg-white px-2 py-0.5 text-[10px] font-semibold"
+                              style={{ color: 'var(--life-color-text-subtle, #5e5e5e)', borderColor: 'var(--life-color-border-subtle, #ccc)' }}
+                            >
+                              {b.label}
+                            </span>
+                          ) : null
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {!isGreeting && (
+                    <div className="flex items-center gap-1">
+                      {canSpeak() && (
+                        <button
+                          type="button"
+                          onClick={() => toggleSpeak(i, msg.text)}
+                          aria-label={speakingIdx === i ? 'Stop reading aloud' : 'Read aloud'}
+                          aria-pressed={speakingIdx === i}
+                          title={speakingIdx === i ? 'Stop reading aloud' : 'Read aloud'}
+                          className={replyBtn}
+                        >
+                          <Volume2 className="h-5 w-5" strokeWidth={1.75} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => rate(i, 'up')}
+                        aria-label="Good response"
+                        aria-pressed={msg.feedback === 'up'}
+                        title="Good response"
+                        className={replyBtn}
+                        style={msg.feedback === 'up' ? { color: 'var(--life-color-bg-fill-primary, #2e7fa1)' } : undefined}
+                      >
+                        <ThumbsUp className="h-5 w-5" strokeWidth={1.75} fill={msg.feedback === 'up' ? 'currentColor' : 'none'} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => rate(i, 'down')}
+                        aria-label="Bad response"
+                        aria-pressed={msg.feedback === 'down'}
+                        title="Bad response"
+                        className={replyBtn}
+                        style={msg.feedback === 'down' ? { color: 'var(--life-color-bg-fill-primary, #2e7fa1)' } : undefined}
+                      >
+                        <ThumbsDown className="h-5 w-5" strokeWidth={1.75} fill={msg.feedback === 'down' ? 'currentColor' : 'none'} />
+                      </button>
+                      <button type="button" onClick={() => void copyReply(i, msg.text)} aria-label="Copy" title="Copy" className={replyBtn}>
+                        {copiedIdx === i ? <Check className="h-5 w-5" strokeWidth={2} /> : <Copy className="h-5 w-5" strokeWidth={1.75} />}
+                      </button>
+                      <div className="relative" data-sam-more>
+                        <button
+                          type="button"
+                          onClick={() => setMoreIdx(moreIdx === i ? null : i)}
+                          aria-label="More"
+                          aria-haspopup="menu"
+                          title="More"
+                          className={replyBtn}
+                        >
+                          <Ellipsis className="h-5 w-5" strokeWidth={1.75} />
+                        </button>
+                        {moreIdx === i && (
+                          <div
+                            role="menu"
+                            className="absolute left-0 top-9 z-10 flex flex-col py-1"
+                            style={{
+                              background: 'var(--life-color-bg-fill-inverse-hover, #fff)',
+                              border: '1px solid var(--life-color-border-subtle, #ccc)',
+                              borderRadius: 'var(--life-radius-md, 8px)',
+                              filter: 'drop-shadow(0 4px 8px #00000029)',
+                              minWidth: 140,
+                            }}
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={busy}
+                              onClick={() => tryAgain(i)}
+                              className="flex items-center gap-2 px-4 py-2 text-left font-bold hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)] disabled:opacity-40"
+                              style={{ fontSize: 14 }}
+                            >
+                              <RefreshCw className="h-4 w-4" /> Try again
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {!isGreeting && msg.suggestion && onUseSuggestion && (
+                    <div className="flex items-center justify-end" style={{ gap: 'var(--life-space-200, 16px)' }}>
+                      <button
+                        type="button"
+                        onClick={() => dismissSuggestion(i)}
+                        className="h-10 rounded-lg px-3 font-bold hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)]"
+                        style={{ fontSize: 18, color: 'var(--life-color-text-primary, #266580)' }}
+                      >
+                        Dismiss
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => useSuggestion(i, msg.text)}
+                        className="h-10 rounded-lg px-4 font-bold text-white hover:brightness-95"
+                        style={{ fontSize: 18, background: 'var(--life-color-bg-fill-primary, #2e7fa1)' }}
+                      >
+                        Use suggestion
+                      </button>
                     </div>
                   )}
                 </div>
-              </div>
-            ))}
+              )
+            })}
 
-            {/* Typing indicator */}
+            {/* Thinking indicator */}
             {busy && (
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-white ring-1 ring-[#eadff7] flex items-center justify-center shrink-0 mt-0.5">
-                  <SamaritanIcon className="h-5 w-5" />
-                </div>
-                <div className="px-4 py-3 rounded-2xl bg-[#f5f0ff] text-[#6b4fa8]">
-                  <span className="ai-tutor-dot" />
-                  <span className="ai-tutor-dot" style={{ animationDelay: '0.15s' }} />
-                  <span className="ai-tutor-dot" style={{ animationDelay: '0.3s' }} />
-                </div>
+              <div className="flex items-center gap-3" role="status" aria-live="polite">
+                <SamaritanIcon className="h-6 w-6 shrink-0" />
+                <span className="sam-shimmer" style={{ fontSize: 14, lineHeight: '24px' }}>
+                  Thinking…
+                </span>
               </div>
             )}
           </div>
 
           {/* Quick-start chips */}
           {showChips && (
-            <div className="px-4 pb-3 pt-3 flex flex-col gap-2 border-t border-[var(--life-neutral-050)] shrink-0">
+            <div
+              className="flex flex-wrap shrink-0"
+              style={{ gap: 'var(--life-space-100, 8px)', padding: '0 var(--life-space-300, 24px) var(--life-space-200, 16px)' }}
+            >
               {suggestions.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  onClick={() => send(s)}
-                  className="text-left text-sm font-semibold text-[#4b3a7c] border border-[#c4b5f4] rounded-full px-4 py-2 hover:bg-[#f5f0ff] transition-colors"
+                  onClick={() => void send(s, { chip: true })}
+                  className="h-8 rounded-full px-3 font-bold whitespace-nowrap transition-colors hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)]"
+                  style={chipStyle}
                 >
                   {s}
                 </button>
@@ -386,52 +850,273 @@ export default function AiAssistant({
             </div>
           )}
 
-          {/* Input */}
-          <div className="px-4 pt-3 pb-3 border-t border-[var(--life-neutral-100)] shrink-0">
-            <div className="flex items-end gap-2">
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={handleTextareaChange}
-                onKeyDown={handleKeyDown}
-                rows={1}
-                disabled={busy}
-                placeholder="Ask me anything about the authoring tool…"
-                className="flex-1 resize-none text-sm px-3 py-2.5 rounded-xl border border-[var(--life-neutral-100)] focus:outline-none focus:ring-2 focus:ring-[#6b4fa8] focus:border-transparent text-[var(--life-neutral-700)] placeholder-[var(--life-neutral-400)] bg-[var(--life-neutral-020)] disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={() => send()}
-                disabled={!input.trim() || busy}
-                aria-label="Send message"
-                className="w-11 h-11 rounded-xl bg-[#6b4fa8] hover:bg-[#5a3f91] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center shrink-0 transition-colors"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m22 2-7 20-4-9-9-4 20-7z" /><path d="M22 2 11 13" />
-                </svg>
-              </button>
+          {/* Chat field */}
+          <div className="shrink-0" style={{ padding: '0 var(--life-space-100, 8px)' }}>
+            <div
+              ref={fieldRef}
+              className="relative flex flex-col"
+              style={{
+                background: 'var(--life-color-bg-fill-inverse-hover, #fff)',
+                border: 'var(--life-border-sm, 1px) solid var(--life-color-border-default, #949494)',
+                borderRadius: 'var(--life-radius-2xl, 24px)',
+                boxShadow: '0 2px 4px 0 #00000026',
+              }}
+            >
+              {notice && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-3 overflow-hidden px-4 py-3"
+                  style={{
+                    background: 'color-mix(in oklab, var(--life-color-text-critical, #c4143c) 10%, white)',
+                    color: 'var(--life-color-text-critical, #c4143c)',
+                    borderRadius: 'var(--life-radius-2xl, 24px) var(--life-radius-2xl, 24px) 0 0',
+                    fontSize: 14,
+                    lineHeight: '20px',
+                  }}
+                >
+                  <CircleAlert className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="flex-1">{notice}</span>
+                  <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss message" className="shrink-0">
+                    <X className="h-5 w-5" strokeWidth={1.75} />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-col" style={{ gap: 'var(--life-space-100, 8px)', padding: 'var(--life-space-100, 8px) var(--life-space-100, 8px) 0' }}>
+                <div className="flex flex-wrap" style={{ gap: 'var(--life-space-100, 8px)' }}>
+                  {includeContext && (
+                    <span
+                      className="inline-flex h-8 items-center rounded-full"
+                      title={context}
+                      style={{ ...chipStyle, gap: 4, padding: '0 4px 0 12px', fontWeight: 600, lineHeight: '21px' }}
+                    >
+                      <LayoutGrid className="h-5 w-5" strokeWidth={1.75} />
+                      Current page
+                      <button
+                        type="button"
+                        onClick={() => setIncludeContext(false)}
+                        aria-label="Remove Current page context"
+                        className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)]"
+                      >
+                        <X className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
+                    </span>
+                  )}
+                  {attachments.map((a) => (
+                    <span
+                      key={a.id}
+                      className="inline-flex h-8 max-w-[220px] items-center rounded-full"
+                      style={{ ...chipStyle, gap: 4, padding: '0 4px 0 12px', fontWeight: 600, lineHeight: '21px' }}
+                    >
+                      {a.kind === 'image' && a.dataUrl ? (
+                        <img src={a.dataUrl} alt="" className="h-5 w-5 rounded object-cover" />
+                      ) : a.kind === 'element' ? (
+                        <MousePointerClick className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+                      ) : (
+                        <Paperclip className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+                      )}
+                      <span className="truncate">{a.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeAttachment(a.id)}
+                        aria-label={`Remove ${a.name}`}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)]"
+                      >
+                        <X className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <textarea
+                  ref={inputRef}
+                  value={input}
+                  onChange={handleTextareaChange}
+                  onKeyDown={handleKeyDown}
+                  rows={1}
+                  disabled={busy}
+                  aria-label="Message Sam"
+                  placeholder="Sam here – what do you want to do?..."
+                  className="w-full resize-none bg-transparent outline-none placeholder:italic disabled:opacity-60"
+                  style={{
+                    padding: 'var(--life-space-025, 2px) var(--life-space-100, 8px)',
+                    fontSize: 'var(--life-font-ui-font-size-sm, 16px)',
+                    lineHeight: 'var(--life-font-ui-line-height-sm, 20px)',
+                    minHeight: 24,
+                    color: 'var(--life-color-text-default, #1a1a1a)',
+                  }}
+                />
+              </div>
+
+              <div className="flex min-h-[48px] items-center justify-between" style={{ paddingRight: 'var(--life-space-050, 4px)' }}>
+                <div className="relative flex h-12 w-12 items-center justify-center" data-sam-attach>
+                  <button
+                    type="button"
+                    onClick={() => setAttachOpen((o) => !o)}
+                    aria-label="Add to message"
+                    aria-haspopup="menu"
+                    aria-expanded={attachOpen}
+                    title="Add to message"
+                    className={fieldBtn}
+                  >
+                    <Plus className="h-5 w-5" strokeWidth={1.75} />
+                  </button>
+                  {attachOpen && (
+                    <div className="absolute bottom-full left-2 z-20 mb-2">
+                      <SamAttachMenu onPick={(a) => void handleAttach(a)} />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center pl-2">
+                  {busy ? (
+                    <div className="flex h-12 w-10 items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={stop}
+                        aria-label="Stop"
+                        title="Stop"
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-white"
+                        style={{ background: 'var(--life-color-bg-fill-primary, #2e7fa1)' }}
+                      >
+                        <Square className="h-3.5 w-3.5" fill="currentColor" />
+                      </button>
+                    </div>
+                  ) : input.trim() ? (
+                    <div className="flex h-12 w-10 items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() => void send()}
+                        aria-label="Send message"
+                        title="Send"
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-white"
+                        style={{ background: 'var(--life-color-bg-fill-primary, #2e7fa1)' }}
+                      >
+                        <ArrowUp className="h-5 w-5" strokeWidth={2} />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex h-12 w-10 items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => void toggleDictation()}
+                          aria-label={dictating ? 'Stop dictation' : 'Dictate'}
+                          aria-pressed={dictating}
+                          title={dictating ? 'Stop dictation' : 'Dictate'}
+                          className={fieldBtn}
+                          style={dictating ? { background: 'var(--life-color-bg-surface-primary, #d4e9f2)', color: 'var(--life-color-text-samaritan, #9a429a)' } : undefined}
+                        >
+                          <Mic className="h-5 w-5" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                      <div className="flex h-12 w-10 items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setVoiceOpen(true)}
+                          aria-label="Talk to Sam"
+                          title="Talk to Sam"
+                          className={fieldBtn}
+                        >
+                          <AudioLines className="h-5 w-5" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
-            <p className="text-[10px] text-[var(--life-neutral-400)] text-center mt-2">AI-generated. Verify important steps in the tool.</p>
+
+            <p
+              style={{
+                padding: 'var(--life-space-100, 8px) 17px 0',
+                fontSize: 'var(--life-font-content-font-size-note, 12px)',
+                lineHeight: 'var(--life-font-ui-line-height-xxs, 16px)',
+                color: 'var(--life-color-text-subtle, #5e5e5e)',
+              }}
+            >
+              Sam is AI and can make mistakes. Please double-check responses.
+            </p>
           </div>
+
+          {/* Credits */}
+          <div
+            className="flex shrink-0 justify-end"
+            style={{ padding: 'var(--life-space-100, 8px) var(--life-space-300, 24px) var(--life-space-200, 16px)', minHeight: 44 }}
+          >
+            {credits && (
+              <p
+                className="text-right"
+                style={{ fontSize: 'var(--life-font-ui-font-size-xs, 14px)', lineHeight: '20px', color: 'var(--life-color-text-subtle, #5e5e5e)' }}
+              >
+                {credits.remaining} of {credits.limit} credits left today
+              </p>
+            )}
+          </div>
+
+          {/* Slide-overs / voice mode cover the whole panel */}
+          {view === 'settings' && (
+            <SamSettingsSlideOver settings={settings} onChange={updateSettings} onClose={() => setView('chat')} />
+          )}
+          {view === 'history' && (
+            <SamHistorySlideOver
+              conversations={history}
+              onOpen={openConversation}
+              onRename={renameConversation}
+              onDelete={deleteConversation}
+              onClose={() => setView('chat')}
+            />
+          )}
+          {voiceOpen && <SamVoiceDialog ask={askForVoice} onClose={() => setVoiceOpen(false)} />}
+
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => void handleFiles(e.target.files)}
+          />
         </div>
       )}
 
-      {/* FAB — white background carrying the branded Samaritan mark */}
+      {/* FAB — gradient circle with the Samaritan mark */}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={open ? 'Close AI Assistant' : 'Open AI Assistant'}
+        aria-expanded={open}
         title="AI Assistant"
-        className="w-14 h-14 rounded-full bg-white shadow-xl ring-1 ring-[#eadff7] hover:ring-[#c4b5f4] flex items-center justify-center transition-all hover:scale-105"
+        className="flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition-transform hover:scale-105"
+        style={{ background: 'linear-gradient(to right, #af50af, #5f73ba)' }}
       >
-        {open ? (
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        ) : (
-          <SamaritanIcon className="h-8 w-8" />
-        )}
+        <SamaritanIcon monochrome className="h-7 w-7" />
       </button>
+
+      {/* "Point at something" hint */}
+      {picking && (
+        <div
+          className="fixed left-1/2 top-4 z-[2000] -translate-x-1/2 rounded-full px-4 py-2 text-sm font-bold text-white shadow-lg"
+          style={{ background: 'var(--life-color-text-samaritan, #9a429a)' }}
+          role="status"
+        >
+          Click something on the page for Sam to look at · Esc to cancel
+        </div>
+      )}
+
+      {/* "Add file from library" — reuses the Asset Management picker */}
+      {libraryOpen && (
+        <Suspense fallback={null}>
+          <AssetPickerModal
+            onClose={() => setLibraryOpen(false)}
+            onSelect={(asset) => {
+              const name = decodeURIComponent((asset.url || asset.assetLink || '').split('?')[0].split('/').pop() || 'Library file')
+              addAttachment({ id: attachmentId(), kind: 'asset', name, text: asset.url })
+              setLibraryOpen(false)
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Samaritan intro / help note */}
       {helpOpen && (
