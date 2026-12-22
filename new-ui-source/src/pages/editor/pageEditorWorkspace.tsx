@@ -276,6 +276,7 @@ type TopicExternalAssetTarget = {
   target: TopicAssetTarget;
   initialValue: string;
   title: string;
+  assetType?: AssetKind;
 };
 
 const BG_REPEAT_OPTIONS = ["", "repeat", "repeat-x", "repeat-y", "no-repeat"] as const;
@@ -704,7 +705,7 @@ type BehaviourAssetContext = {
   componentId?: string;
   resolveAssetPreviewUrl: (value: string) => string | null;
   onPickAsset: (path: string, assetType?: AssetKind, extensionKey?: string) => void;
-  onPickExternal: (path: string, currentValue: string, extensionKey?: string) => void;
+  onPickExternal: (path: string, currentValue: string, extensionKey?: string, assetType?: AssetKind) => void;
   onClear: (path: string, extensionKey?: string) => void;
 };
 
@@ -850,7 +851,7 @@ function BehaviourField({
             required={isRequired}
             value={asString(objectValue.src)}
             onPickAsset={() => assetContext.onPickAsset(`${path}.src`, getBehaviourAssetType(fieldName, fieldSchema))}
-            onPickExternal={() => assetContext.onPickExternal(`${path}.src`, asString(objectValue.src))}
+            onPickExternal={() => assetContext.onPickExternal(`${path}.src`, asString(objectValue.src), undefined, getBehaviourAssetType(fieldName, fieldSchema))}
             onClear={() => assetContext.onClear(`${path}.src`)}
           />
         )}
@@ -1025,7 +1026,7 @@ function BehaviourField({
         required={isRequired}
         value={stringValue}
         onPickAsset={() => assetContext.onPickAsset(path, getBehaviourAssetType(fieldName, fieldSchema))}
-        onPickExternal={() => assetContext.onPickExternal(path, stringValue)}
+        onPickExternal={() => assetContext.onPickExternal(path, stringValue, undefined, getBehaviourAssetType(fieldName, fieldSchema))}
         onClear={() => assetContext.onClear(path)}
       />
     );
@@ -1069,6 +1070,7 @@ function BehaviourField({
         value={value !== undefined && value !== null ? String(value) : ""}
         onChange={(v) => onChange(path, v)}
         options={selectOptions}
+        optionLabels={Object.fromEntries(behaviourFieldOptionPairs(fieldSchema).map((option) => [option.value, option.label]))}
       />
     );
   }
@@ -1463,7 +1465,7 @@ function ExtensionListItem({
                 assetContext={assetContext && {
                   ...assetContext,
                   onPickAsset: (path, assetType) => assetContext.onPickAsset(path, assetType, itemKey),
-                  onPickExternal: (path, currentValue) => assetContext.onPickExternal(path, currentValue, itemKey),
+                  onPickExternal: (path, currentValue, _extensionKey, assetType) => assetContext.onPickExternal(path, currentValue, itemKey, assetType),
                   onClear: (path) => assetContext.onClear(path, itemKey),
                 }}
                 conditionalContext={extensionContext}
@@ -2664,20 +2666,31 @@ function TopicColorField({
 }
 
 
+const EXTERNAL_ASSET_HINTS: Record<string, { placeholder: string; helper: string }> = {
+  image: { placeholder: "https://example.com/image.png", helper: "Paste an absolute URL to use an externally hosted image." },
+  video: { placeholder: "https://example.com/video.mp4", helper: "Paste an absolute URL to use an externally hosted video." },
+  audio: { placeholder: "https://example.com/audio.mp3", helper: "Paste an absolute URL to use an externally hosted audio file." },
+  h5p: { placeholder: "https://example.com/content.h5p", helper: "Paste an absolute URL to use an externally hosted H5P file." },
+  other: { placeholder: "https://example.com/captions.vtt", helper: "Paste an absolute URL to use an externally hosted text file (for example .vtt or .srt)." },
+};
+
 function ExternalAssetModal({
   open,
   title,
   initialValue,
+  assetType,
   onCancel,
   onSave,
 }: {
   open: boolean;
   title: string;
   initialValue: string;
+  assetType?: AssetKind;
   onCancel: () => void;
   onSave: (value: string) => void;
 }) {
   const [value, setValue] = useState(initialValue);
+  const externalAssetHint = EXTERNAL_ASSET_HINTS[assetType ?? "image"] ?? EXTERNAL_ASSET_HINTS.image;
 
   useEffect(() => {
     if (open) {
@@ -2710,10 +2723,10 @@ function ExternalAssetModal({
             type="url"
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            placeholder="https://example.com/image.png"
+            placeholder={externalAssetHint.placeholder}
             className="life-field"
           />
-          <p className="text-[13px] text-[var(--life-neutral-300)]">Paste an absolute URL to use an externally hosted image.</p>
+          <p className="text-[13px] text-[var(--life-neutral-300)]">{externalAssetHint.helper}</p>
         </div>
         <div className="px-5 py-4 border-t border-[var(--life-neutral-200)] flex items-center justify-end gap-2.5">
           <button type="button" onClick={onCancel} className="life-btn life-btn--secondary">Cancel</button>
@@ -4479,13 +4492,14 @@ export default function CourseEditor({
         if (!extensionKey) return;
         setTopicAssetPickerTarget({ scope: "extensionProperty", level, ...ids, extensionKey, path, assetType });
       },
-      onPickExternal: (path, currentValue, extensionKey) => {
+      onPickExternal: (path, currentValue, extensionKey, assetType) => {
         if (!extensionKey) return;
         setTopicExternalAssetTarget({
           pageId,
           target: { scope: "extensionProperty", level, ...ids, extensionKey, path },
           initialValue: currentValue,
           title: "Select External Asset",
+          assetType,
         });
       },
       onClear: (path, extensionKey) => {
@@ -10786,9 +10800,10 @@ export default function CourseEditor({
           })()
         : (courseStructure?.modules.length ?? 0) + (courseStructure?.topics.length ?? 0);
 
-      const { topicId } = await seedDefaultModule(courseId, parentId, "New Module", childCount + 1);
+      const newModuleTitle = parentModuleId ? "New Sub-Module" : "New Module";
+      const { topicId } = await seedDefaultModule(courseId, parentId, newModuleTitle, childCount + 1);
       await loadStructureFromDatabase({ pageId: topicId });
-      setEditorToast({ type: "success", message: `"New Module" added` });
+      setEditorToast({ type: "success", message: `"${newModuleTitle}" added` });
     } catch (error) {
       console.error("Failed to add module", error);
       setEditorToast({ type: "error", message: "Could not add module" });
@@ -14549,7 +14564,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                     componentId: component.id,
                                     resolveAssetPreviewUrl: resolveTopicAssetPreviewUrl,
                                     onPickAsset: (assetPath, assetType) => setTopicAssetPickerTarget({ scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath, assetType }),
-                                    onPickExternal: (assetPath, currentValue) => setTopicExternalAssetTarget({ pageId: page.id, target: { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }, initialValue: currentValue, title: "Select External Asset" }),
+                                    onPickExternal: (assetPath, currentValue, _extensionKey, assetType) => setTopicExternalAssetTarget({ pageId: page.id, target: { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }, initialValue: currentValue, title: "Select External Asset", assetType }),
                                     onClear: (assetPath) => clearTopicAssetSelection(page.id, { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }),
                                   };
                                   return fieldKeys.map((key) => {
@@ -14757,6 +14772,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
           open={!!topicExternalAssetTarget}
           title={topicExternalAssetTarget?.title || "Select External Asset"}
           initialValue={topicExternalAssetTarget?.initialValue || ""}
+          assetType={topicExternalAssetTarget?.assetType}
           onCancel={() => setTopicExternalAssetTarget(null)}
           onSave={(value) => {
             if (topicExternalAssetTarget) {
