@@ -4,7 +4,7 @@
 // table (even when empty) so authors can see exactly what will not work without a connection.
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { resolvePwaDownloadUrl, type PwaImpact } from "../../api/pwaExport";
+import { resolvePwaDownloadUrl, type PwaImpact, type PwaIssueTarget } from "../../api/pwaExport";
 import { buildReadinessIssues, type PwaExportState, type PwaReadinessIssue, type PwaStartInput, type PwaStepState } from "../../hooks/usePwaExport";
 import { FOCUSABLE_SELECTOR, isFocusableInDialog, nextFocusIndex, tabLeavesDialog } from "../../helpers/focusTrap";
 import {
@@ -53,6 +53,13 @@ const WarnIcon = (p: { size?: number; className?: string }) => (
     <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
     <line x1="12" y1="9" x2="12" y2="13" />
     <line x1="12" y1="17" x2="12.01" y2="17" />
+  </Icon>
+);
+const InfoIcon = (p: { size?: number; className?: string }) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="12" y1="16" x2="12" y2="12" />
+    <line x1="12" y1="8" x2="12.01" y2="8" />
   </Icon>
 );
 const Spinner = ({ size = 16, className = "" }: { size?: number; className?: string }) => (
@@ -123,6 +130,7 @@ export default function ExportPwaDialog({
   onRecheck,
   onAcknowledge,
   onRetryPublish,
+  onGoToIssue,
 }: {
   state: PwaExportState;
   courseTitle: string;
@@ -133,6 +141,8 @@ export default function ExportPwaDialog({
   onAcknowledge?: (value: boolean) => void;
   /** Re-run only the CDN publish of the finished package. */
   onRetryPublish?: () => void;
+  /** Open the editor at the content an error points to (the host closes the dialog and navigates). */
+  onGoToIssue?: (target: PwaIssueTarget) => void;
 }) {
   const phase = state.phase;
   const running = phase === "running";
@@ -158,6 +168,8 @@ export default function ExportPwaDialog({
   const cdnAvailable = cdn.state === "available";
   const cdnUnavailable = cdn.state === "unavailable";
   const withLink = !cdnUnavailable;
+  // Server reasons end with a full stop; the sentences around them add their own.
+  const cdnReasonText = (cdn.state === "unavailable" && cdn.reason ? cdn.reason : "CDN publishing isn't configured").replace(/[.\s]+$/, "");
   const currentStep = inputsLocked ? 3 : 1;
 
   // App details (step 2) — local form state, reset each time the dialog opens.
@@ -333,10 +345,11 @@ export default function ExportPwaDialog({
 
   function renderIssue(issue: PwaReadinessIssue, index: number) {
     const isError = issue.severity === "error";
+    const target = issue.target;
     return (
-      <li key={`${issue.severity}-${index}`}>
-        <details className="group rounded-[var(--radius-lg)] border border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-default)] open:shadow-[var(--elevation-sm)]">
-          <summary className={`flex items-start gap-2 rounded-[var(--radius-lg)] px-3 py-2.5 text-xs cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-[var(--life-color-bg-surface-subtle)] ${FOCUS_RING}`}>
+      <li key={`${issue.severity}-${index}`} data-testid="pwa-issue">
+        <div className="rounded-[var(--radius-lg)] border border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-default)] px-3 py-2.5 flex flex-col gap-1.5">
+          <div className="flex items-start gap-2">
             <span
               className={`${PILL} shrink-0 ${isError ? "bg-[var(--life-color-bg-surface-critical-subtle)] text-[var(--life-color-text-critical)]" : "bg-[var(--life-color-bg-surface-warning-subtle)] text-[var(--life-color-text-default)]"}`}
             >
@@ -344,27 +357,34 @@ export default function ExportPwaDialog({
               {isError ? "Error" : "Warning"}
             </span>
             <span className="min-w-0 flex-1 break-words text-sm font-semibold text-[var(--life-color-text-default)]">{issue.title}</span>
-            <Icon size={14} className="mt-0.5 shrink-0 text-[var(--life-color-text-muted)] transition-transform motion-reduce:transition-none group-open:rotate-180">
-              <path d="M6 9l6 6 6-6" />
-            </Icon>
-          </summary>
-          {(issue.location || issue.suggestion) && (
-            <div className="px-3 pb-3 text-xs text-[var(--life-color-text-muted)] space-y-1">
-              {issue.location && (
-                <div className="break-all max-h-20 overflow-y-auto">
-                  <span className="font-semibold text-[var(--life-color-text-default)]">Location: </span>
-                  {issue.location}
-                </div>
-              )}
-              {issue.suggestion && (
-                <div>
-                  <span className="font-semibold text-[var(--life-color-text-default)]">Suggestion: </span>
-                  {issue.suggestion}
-                </div>
-              )}
+          </div>
+          {issue.location && (
+            <p className="text-xs text-[var(--life-color-text-muted)] break-words" data-testid="pwa-issue-location">
+              <span className="font-semibold text-[var(--life-color-text-default)]">Where: </span>
+              {issue.location}
+              {issue.more ? <span> (and {issue.more} more {issue.more === 1 ? "place" : "places"})</span> : null}
+            </p>
+          )}
+          {issue.suggestion && (
+            <p className="text-xs text-[var(--life-color-text-muted)]">
+              <span className="font-semibold text-[var(--life-color-text-default)]">What to do: </span>
+              {issue.suggestion}
+            </p>
+          )}
+          {issue.detail && (
+            <details className="text-xs text-[var(--life-color-text-muted)]">
+              <summary className={`cursor-pointer w-fit rounded-[var(--radius-sm)] ${FOCUS_RING}`}>Technical details</summary>
+              <p className="mt-1 break-all max-h-24 overflow-y-auto">{issue.detail}</p>
+            </details>
+          )}
+          {isError && target && onGoToIssue && (
+            <div>
+              <button type="button" onClick={() => onGoToIssue(target)} className="life-btn life-btn--secondary life-btn--sm" data-testid="pwa-go-to-issue">
+                Go to issue
+              </button>
             </div>
           )}
-        </details>
+        </div>
       </li>
     );
   }
@@ -676,10 +696,10 @@ export default function ExportPwaDialog({
               </div>
 
               {cdnUnavailable && (
-                <div className="flex items-start gap-2 rounded-[var(--radius-lg)] border-l-4 border-[var(--life-color-border-warning)] bg-[var(--life-color-bg-surface-warning-subtle)] px-3 py-2.5" role="status" data-testid="pwa-cdn-unavailable">
-                  <WarnIcon size={16} className="mt-0.5 shrink-0 text-[var(--life-warning-500)]" />
+                <div className="flex items-start gap-2 rounded-[var(--radius-lg)] border-l-4 border-[var(--life-color-border-primary)] bg-[var(--life-color-bg-surface-primary-subtle)] px-3 py-2.5" role="status" data-testid="pwa-cdn-unavailable">
+                  <InfoIcon size={16} className="mt-0.5 shrink-0 text-[var(--life-primary-500)]" />
                   <p className="text-xs text-[var(--life-color-text-default)]">
-                    Learner link is unavailable: {cdn.reason || "CDN publishing isn't configured"}. You can still download the package.
+                    Learner link is unavailable: {cdnReasonText}. You can still download the package.
                   </p>
                 </div>
               )}
@@ -710,7 +730,7 @@ export default function ExportPwaDialog({
                         <p className="text-xs text-[var(--life-neutral-700)]">Preparing and verifying the offline course. Sharing actions appear only when the link is ready.</p>
                       ) : (
                         <p className="text-xs text-[var(--life-neutral-700)]" data-testid="pwa-cdn-unavailable-running">
-                          No learner link will be created: {cdn.reason || "CDN publishing isn't configured"}. You can download the package when it's ready.
+                          No learner link will be created: {cdnReasonText}. You can download the package when it's ready.
                         </p>
                       )}
                     </div>
@@ -802,7 +822,7 @@ export default function ExportPwaDialog({
                         <Stat label="Assets downloaded" value={report.summary.downloaded} />
                         <Stat label="References rewritten" value={report.summary.rewrites} />
                         <Stat label="Not available offline" value={report.summary.notAvailableOffline} />
-                        <Stat label="Warnings" value={report.validation.warnings.length} />
+                        <Stat label="Warnings" value={buildReadinessIssues(report).filter((i) => i.severity === "warning").length} />
                         <Stat label="Errors" value={report.validation.errors.length} />
                       </div>
 
@@ -916,7 +936,7 @@ export default function ExportPwaDialog({
               {downloadUrl && (
                 <a href={downloadUrl} className={cdnResult ? secondaryButton : primaryButton}>
                   {downloadIcon}
-                  {cdnResult ? "Download ZIP" : "Download"}
+                  Download ZIP
                 </a>
               )}
             </>

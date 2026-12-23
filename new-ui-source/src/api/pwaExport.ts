@@ -56,6 +56,30 @@ export interface PwaReportSummary {
   warnings: number;
 }
 
+/** Where in the editor an issue lives; ids of the content items from the page down to the affected component. */
+export interface PwaIssueTarget {
+  pageId: string;
+  articleId?: string;
+  blockId?: string;
+  componentId?: string;
+}
+
+/** Friendly, located finding built by the server (lib/pwa/issues.js). Absent on reports from older servers. */
+export interface PwaReportIssue {
+  severity: "error" | "warning";
+  code: string;
+  title: string;
+  /** Technical text of the underlying finding (shown folded away). */
+  detail: string;
+  suggestion: string;
+  /** e.g. Page “Intro” › Block “Welcome” › Component “text”; null when the finding is not in course content. */
+  location: string | null;
+  /** How many other places have the same problem. */
+  more: number;
+  target: PwaIssueTarget | null;
+  url: string;
+}
+
 export interface PwaReport {
   courseId: string;
   generatedAt: string;
@@ -65,6 +89,8 @@ export interface PwaReport {
   notAvailableOffline: PwaNotAvailableItem[];
   runtimeServices: PwaRuntimeService[];
   validation: { errors: string[]; warnings: string[] };
+  /** Friendly, located issues (errors first); when present the UI shows these instead of the raw lists above. */
+  issues?: PwaReportIssue[];
   /** Identity baked into the package (present on exports made by a recent server). */
   app?: { name: string; nameSource: string; icon: { source: string; mode: string } };
 }

@@ -3271,7 +3271,7 @@ function CourseCreationCenterContent() {
         />
       )}
       {pwaExport.state.phase && (
-        <ExportPwaDialog state={pwaExport.state} courseTitle={title} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} />
+        <ExportPwaDialog state={pwaExport.state} courseTitle={title} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} onGoToIssue={(target) => { pwaExport.close(); navigate(`/course/${courseId}`, { state: { pageId: target.pageId, articleId: target.articleId, blockId: target.blockId, componentId: target.componentId } }); }} />
       )}
       <AiAssistant context="Course Creation Center" suggestions={[
         'How do I set up my course structure?',

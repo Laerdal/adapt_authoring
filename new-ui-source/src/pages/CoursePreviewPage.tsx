@@ -653,7 +653,7 @@ export default function CoursePreviewPage() {
       />
 
       {pwaExport.state.phase && (
-        <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} />
+        <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} onGoToIssue={(target) => { pwaExport.close(); runWithQuickEditGuard(() => navigate(`/course/${id}`, { state: { title: courseTitle, pageId: target.pageId, articleId: target.articleId, blockId: target.blockId, componentId: target.componentId } })); }} />
       )}
 
       {publishDialogPhase && (

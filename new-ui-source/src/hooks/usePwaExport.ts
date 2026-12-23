@@ -16,7 +16,9 @@ import {
   type PwaCdnStatus,
   type PwaExportResult,
   type PwaProgressEvent,
+  type PwaIssueTarget,
   type PwaReport,
+  type PwaReportIssue,
 } from "../api/pwaExport";
 
 /** analyzing = readiness check running; review = check done (ready / warnings / blocking errors); analysis-error = the check itself failed (retryable). */
@@ -64,14 +66,40 @@ export interface PwaReadinessIssue {
   title: string;
   location?: string;
   suggestion?: string;
+  /** Technical text, shown folded away. */
+  detail?: string;
+  /** Other places with the same problem. */
+  more?: number;
+  /** Where the editor can take the author (errors show "Go to issue" when set). */
+  target?: PwaIssueTarget;
 }
 
 /** Turns an analysis report into the issue rows shown in step 1 (errors first). */
 export function buildReadinessIssues(report: PwaReport | undefined): PwaReadinessIssue[] {
   if (!report) return [];
+  if (report.issues && report.issues.length > 0) {
+    return report.issues.map(
+      (i): PwaReadinessIssue => ({
+        severity: i.severity,
+        title: i.title,
+        location: i.location || undefined,
+        suggestion: i.suggestion || undefined,
+        detail: i.detail || undefined,
+        more: i.more > 0 ? i.more : undefined,
+        target: i.target ?? undefined,
+      }),
+    );
+  }
   const errors = (report.validation?.errors ?? []).map((message): PwaReadinessIssue => ({ severity: "error", title: message }));
   const warnings = (report.validation?.warnings ?? []).map((message): PwaReadinessIssue => ({ severity: "warning", title: message }));
-  const offline = (report.notAvailableOffline ?? []).map(
+  // One row per address: the same URL can be reported for several places or categories.
+  const seenUrls = new Set<string>();
+  const uniqueOffline = (report.notAvailableOffline ?? []).filter((item) => {
+    if (seenUrls.has(item.url)) return false;
+    seenUrls.add(item.url);
+    return true;
+  });
+  const offline = uniqueOffline.map(
     (item): PwaReadinessIssue => ({
       severity: "warning",
       title: item.reason || item.url,
@@ -111,7 +139,9 @@ function analysisAfterWarningGate(previous: PwaReport, details: unknown): PwaRep
   const d = (details ?? {}) as { warnings?: unknown; notAvailableOffline?: unknown };
   const counts = typeof d.warnings === "number" && typeof d.notAvailableOffline === "number" ? ` (${d.warnings} warning(s), ${d.notAvailableOffline} item(s) not available offline)` : "";
   const base = returned ?? previous;
-  return { ...base, validation: { ...base.validation, warnings: [...base.validation.warnings, `The export found additional warnings${counts}.`] } };
+  const message = `The export found additional warnings${counts}.`;
+  const extraIssue: PwaReportIssue = { severity: "warning", code: "export-warnings", title: "The export found additional warnings", detail: message, suggestion: "Run the check again to see them.", location: null, more: 0, target: null, url: "" };
+  return { ...base, validation: { ...base.validation, warnings: [...base.validation.warnings, message] }, ...(base.issues ? { issues: [...base.issues, extraIssue] } : {}) };
 }
 
 /** Whether (re)running the readiness check must also (re)request the CDN status: always on open, on recheck unless already resolved as available. */
