@@ -24,6 +24,7 @@ import {
   ArrowUp, AudioLines, Check, CircleAlert, Copy, Ellipsis, LayoutGrid, List, MessageSquarePlus, MousePointerClick,
   PanelRightClose, Paperclip, Plus, RefreshCw, Settings, Square, ThumbsDown, ThumbsUp, Volume2, X, Mic,
 } from 'lucide-react'
+import { useAuth } from '@/context/AuthContext'
 import SamaritanIcon from '@/components/storyboard/SamaritanIcon'
 import { aiTutorChat, aiTutorClearHistory, aiTutorCredits, type AiTutorContext, type AiTutorCredits } from '@/api/ai'
 import SamAttachMenu, {
@@ -34,7 +35,7 @@ import SamHistorySlideOver from './sam/SamHistorySlideOver'
 import SamSettingsSlideOver from './sam/SamSettingsSlideOver'
 import SamVoiceDialog from './sam/SamVoiceDialog'
 import {
-  conversationTitle, loadSamHistory, loadSamSettings, newConversationId, saveSamHistory, saveSamSettings,
+  conversationTitle, loadSamHistory, purgeLegacySamStorage, samScope, loadSamSettings, newConversationId, saveSamHistory, saveSamSettings,
   type SamConversation, type SamMessage, type SamSettings,
 } from './sam/samStorage'
 import {
@@ -202,11 +203,24 @@ function formatMessage(text: string): string {
 
 // ─────────────────────────────────────────────────────────────────────────
 
-export default function AiAssistant({
+// Remounts per user/tenant so chats and settings never carry over between
+// accounts on the same browser. Renders nothing until the user is known.
+export default function AiAssistant(props: AiAssistantProps) {
+  const { user } = useAuth()
+  const scope = user ? samScope(user) : null
+  useEffect(() => {
+    if (scope) purgeLegacySamStorage()
+  }, [scope])
+  if (!scope) return null
+  return <AiAssistantInner key={scope} scope={scope} {...props} />
+}
+
+function AiAssistantInner({
+  scope,
   context = 'Dashboard',
   suggestions = DEFAULT_SUGGESTIONS,
   request,
-}: AiAssistantProps) {
+}: AiAssistantProps & { scope: string }) {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<'chat' | 'history' | 'settings'>('chat')
   const [helpOpen, setHelpOpen] = useState(false)
@@ -215,8 +229,8 @@ export default function AiAssistant({
   const [busy, setBusy] = useState(false)
   const [includeContext, setIncludeContext] = useState(true)
   const [messages, setMessages] = useState<SamMessage[]>([{ role: 'ai', text: GREETING }])
-  const [settings, setSettings] = useState<SamSettings>(loadSamSettings)
-  const [history, setHistory] = useState<SamConversation[]>(loadSamHistory)
+  const [settings, setSettings] = useState<SamSettings>(() => loadSamSettings(scope))
+  const [history, setHistory] = useState<SamConversation[]>(() => loadSamHistory(scope))
   const [credits, setCredits] = useState<AiTutorCredits | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<SamAttachment[]>([])
@@ -287,7 +301,7 @@ export default function AiAssistant({
         },
         ...prev.filter((c) => c.id !== id),
       ]
-      saveSamHistory(next)
+      saveSamHistory(scope, next)
       return next
     })
   }, [messages, started])
@@ -493,7 +507,7 @@ export default function AiAssistant({
   function renameConversation(id: string, title: string) {
     setHistory((prev) => {
       const next = prev.map((c) => (c.id === id ? { ...c, title } : c))
-      saveSamHistory(next)
+      saveSamHistory(scope, next)
       return next
     })
   }
@@ -501,7 +515,7 @@ export default function AiAssistant({
   function deleteConversation(id: string) {
     setHistory((prev) => {
       const next = prev.filter((c) => c.id !== id)
-      saveSamHistory(next)
+      saveSamHistory(scope, next)
       return next
     })
     if (id === convIdRef.current) void newChat()
@@ -509,7 +523,7 @@ export default function AiAssistant({
 
   function updateSettings(next: SamSettings) {
     setSettings(next)
-    saveSamSettings(next)
+    saveSamSettings(scope, next)
   }
 
   // ── Voice: dictation into the text field ───────────────────────────────

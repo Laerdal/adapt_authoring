@@ -49,8 +49,27 @@ export interface SamConversation {
   messages: SamMessage[]
 }
 
+// Keys are scoped per tenant + user: localStorage is shared by every account on
+// this origin and logout doesn't clear it.
 const SETTINGS_KEY = 'sam.settings.v1'
 const HISTORY_KEY = 'sam.history.v1'
+
+export function samScope(user: { _id: string; _tenantId?: string }): string {
+  return `${user._tenantId ?? 'no-tenant'}:${user._id}`
+}
+
+const settingsKey = (scope: string) => `${SETTINGS_KEY}:${scope}`
+const historyKey = (scope: string) => `${HISTORY_KEY}:${scope}`
+
+/** Drop the old unscoped keys: their owner is unknown, so they must not be inherited. */
+export function purgeLegacySamStorage() {
+  try {
+    window.localStorage.removeItem(SETTINGS_KEY)
+    window.localStorage.removeItem(HISTORY_KEY)
+  } catch {
+    // storage disabled
+  }
+}
 const MAX_CONVERSATIONS = 50
 
 function read<T>(key: string): T | null {
@@ -70,21 +89,21 @@ function write(key: string, value: unknown) {
   }
 }
 
-export function loadSamSettings(): SamSettings {
-  return { ...DEFAULT_SAM_SETTINGS, ...(read<Partial<SamSettings>>(SETTINGS_KEY) ?? {}) }
+export function loadSamSettings(scope: string): SamSettings {
+  return { ...DEFAULT_SAM_SETTINGS, ...(read<Partial<SamSettings>>(settingsKey(scope)) ?? {}) }
 }
 
-export function saveSamSettings(settings: SamSettings) {
-  write(SETTINGS_KEY, settings)
+export function saveSamSettings(scope: string, settings: SamSettings) {
+  write(settingsKey(scope), settings)
 }
 
-export function loadSamHistory(): SamConversation[] {
-  const list = read<SamConversation[]>(HISTORY_KEY)
+export function loadSamHistory(scope: string): SamConversation[] {
+  const list = read<SamConversation[]>(historyKey(scope))
   return Array.isArray(list) ? list.sort((a, b) => b.updatedAt - a.updatedAt) : []
 }
 
-export function saveSamHistory(list: SamConversation[]) {
-  write(HISTORY_KEY, list.slice(0, MAX_CONVERSATIONS))
+export function saveSamHistory(scope: string, list: SamConversation[]) {
+  write(historyKey(scope), list.slice(0, MAX_CONVERSATIONS))
 }
 
 export function newConversationId() {
