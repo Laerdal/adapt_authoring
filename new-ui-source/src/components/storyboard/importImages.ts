@@ -127,6 +127,12 @@ export async function externalizeImportedImages(blocks: unknown[]): Promise<Exte
             obj.assetId = up.assetId;
             obj.url = up.url;
             obj.external = false;
+          } else if (key === 'image') {
+            // Grouped Content item / GMCQ option picture: generation only links
+            // the asset into the course when imageAssetId is present, and the
+            // editor previews it through imageUrl.
+            obj.imageAssetId = up.assetId;
+            obj.imageUrl = up.url;
           } else if ('imageUrl' in obj) {
             obj.imageUrl = up.url;
           }

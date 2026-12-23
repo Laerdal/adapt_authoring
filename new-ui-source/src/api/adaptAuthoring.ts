@@ -31,6 +31,7 @@ import {
   storyboardLabel,
 } from "@/components/storyboard/placeholderTitles";
 import { reverseKind, isAssessmentComponentKind } from "./componentMapping";
+import { buildFormItems } from "./formItems";
 import { parseAssessmentData, buildAssessmentFields, type AssessmentKind, type AssessmentData } from "@/types/storyboard";
 export {
   TRACKING_ANALYTICS_EXTENSION_NAME_BY_KEY,
@@ -3626,48 +3627,9 @@ export async function saveStoryboardToCourse(
         mergeProperties(patch, { instruction: parsed.instruction || "" });
       } else if (kind === "laerdalForm" && info.component === "laerdal-form") {
         seedProperties();
-        const inputTypeFor = (control: string): string => {
-          switch ((control || "").toLowerCase()) {
-            case "multi-line text":
-              return "textarea";
-            case "number":
-              return "number";
-            case "dropdown":
-            case "checkbox":
-              return "options";
-            default:
-              return "text";
-          }
-        };
-        const slugify = (value: string, index: number) =>
-          (value || `field-${index + 1}`)
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-+|-+$/g, "") || `field-${index + 1}`;
-        const fields = Array.isArray(parsed.fields) ? parsed.fields : [];
-        mergeProperties(patch, {
-          _items: fields.map((field, index) => {
-            const control = field?.control || "";
-            const _inputType = inputTypeFor(control);
-            const item: Record<string, unknown> = {
-              _inputType,
-              _label: field?.label || "",
-              _name: slugify(field?.label || "", index),
-              _isRequired: !!field?.mandatory,
-            };
-            // See the matching comment in storyboardGeneration.ts — the installed
-            // adapt-laerdal-form schema nests placeholder/options per input type.
-            if (_inputType === "text") item._inputTypeText = { _placeholder: field?.placeholder || "" };
-            else if (_inputType === "textarea") item._inputTypeTextArea = { _placeholder: field?.placeholder || "" };
-            else if (_inputType === "number") item._inputTypeNumber = { _placeholder: field?.placeholder || "" };
-            else if (_inputType === "options") {
-              item._inputTypeChoice = {
-                options: control.toLowerCase() === "checkbox" ? [{ label: field?.placeholder || "Yes" }] : [],
-              };
-            }
-            return item;
-          }),
-        });
+        // Same builder as Generate (formItems.ts) — a second copy here used to drop
+        // `_isMultiSelect`, turning Checkbox back into radio on every Save.
+        mergeProperties(patch, { _items: buildFormItems(Array.isArray(parsed.fields) ? parsed.fields : []) });
         patch.body = parsed.description || "";
         mergeProperties(patch, { instruction: parsed.instruction || "" });
       } else if (kind === "assessmentResult" && info.component === "assessmentResults") {
@@ -5709,6 +5671,8 @@ export interface StoryboardRecord {
   version: number;
   documentJson: unknown[];
   _generatedContentMap: Record<string, string>;
+  /** Structure fingerprint of the course at the last Save/Generate ("" if never set). */
+  _generatedBaseline?: string;
   _shareWithUsers?: string[];
   createdBy?: string;
   createdAt?: string;
@@ -5765,7 +5729,7 @@ export function createStoryboard(input: {
 
 export function updateStoryboard(
   id: string,
-  patch: Partial<Pick<StoryboardRecord, "title" | "status" | "version" | "documentJson" | "_generatedContentMap">>
+  patch: Partial<Pick<StoryboardRecord, "title" | "status" | "version" | "documentJson" | "_generatedContentMap" | "_generatedBaseline">>
 ): Promise<StoryboardRecord> {
   return apiClient.put<StoryboardRecord>(`${SB_DOCS}/${id}`, patch);
 }

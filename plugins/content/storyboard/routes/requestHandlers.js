@@ -121,6 +121,10 @@ async function updateStoryboard(req, res) {
     if (body._generatedContentMap !== undefined) {
       delta._generatedContentMap = JSON.stringify(body._generatedContentMap);
     }
+    // Structure fingerprint of the course at the last Save / Generate (a plain
+    // string, not JSON) — lets the UI tell ungenerated structure from a course
+    // that changed elsewhere.
+    if (typeof body._generatedBaseline === 'string') delta._generatedBaseline = body._generatedBaseline;
 
     await db.update('storyboard', { _id: req.params.id }, delta);
     const results = await db.retrieve('storyboard', { _id: req.params.id });

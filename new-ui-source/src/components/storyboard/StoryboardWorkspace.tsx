@@ -45,6 +45,7 @@ import type { ImportMode, NormalizedDocument } from '@/types/storyboardImport';
 import { applyContentOnlyImport } from '@/api/storyboardContentUpdate';
 import ImportPreviewDialog from './ImportPreviewDialog';
 import { countInlineImages, externalizeImportedImages } from './importImages';
+import { structureFingerprint, chooseBootstrapSource } from './storyboardFingerprint';
 import { isDefaultSchemaTitle, stripPlaceholderHeadings } from './placeholderTitles';
 import {
   planStoryboardGeneration,
@@ -252,8 +253,25 @@ export default function StoryboardWorkspace({
   const generatedMap = useRef<Record<string, string>>({});
   // Block ids of a document — used to tell whether the saved storyboard has
   // structure the course doesn't have yet (ADAPT-3976).
-  const idsOf = (d: unknown[] | undefined): Set<string> =>
-    new Set((d ?? []).map((b) => (b as { id?: string }).id).filter((x): x is string => !!x));
+  // True while the saved storyboard holds structure (new / removed / moved
+  // pages, sections, cards) that has not been generated into the course yet.
+  // Tracked apart from `dirty` (unsaved edits): Save clears dirty but the
+  // structure stays pending until Generate, so automatic course refreshes must
+  // not overwrite it (ADAPT-3976 review).
+  const pendingGenRef = useRef(false);
+
+  // After Generate / Replace / content-only import the course IS the document:
+  // persist the canonical projection (real content ids) plus the structure
+  // baseline, so reopening restores it instead of an obsolete draft.
+  const persistCanonical = async (fresh: unknown[]) => {
+    pendingGenRef.current = false;
+    if (!sb.storyboardId) return;
+    try {
+      await sb.save(fresh, { _generatedBaseline: structureFingerprint(fresh) });
+    } catch {
+      flash('⚠ The course was updated, but the storyboard snapshot could not be saved. Press Save before leaving.');
+    }
+  };
 
   // Shown until the author dismisses it — never auto-hidden (ADAPT-3976: a
   // timed pop-up vanished before long save/validation messages could be read).
@@ -273,22 +291,30 @@ export default function StoryboardWorkspace({
     (async () => {
       let doc: unknown[] | null = null;
       let fromCourse = false;
+      let draftDiscarded = false;
       if (courseId) {
         try {
           const courseBlocks = await getCourseStoryboardBlocks(courseId);
           if (courseBlocks.length) {
             doc = courseBlocks;
             fromCourse = true;
-            // A saved storyboard whose structure differs from the course holds
-            // changes that haven't been generated yet — keep them instead of
-            // reverting to the course (which Save no longer updates).
+            // A saved storyboard that differs (in order/hierarchy) from the
+            // structure recorded at its last Save/Generate holds changes that
+            // haven't been generated yet — keep them, but only while the course
+            // hasn't moved since; otherwise the course wins.
             const saved = Array.isArray(sb.document) ? (sb.document as unknown[]) : [];
             if (saved.length) {
-              const a = idsOf(courseBlocks);
-              const b = idsOf(saved);
-              if (a.size !== b.size || [...a].some((id) => !b.has(id))) {
+              const pick = chooseBootstrapSource(
+                structureFingerprint(courseBlocks),
+                structureFingerprint(saved),
+                sb.generatedBaseline
+              );
+              if (pick.choice === 'saved') {
                 doc = saved;
                 fromCourse = false;
+                pendingGenRef.current = true;
+              } else if (pick.draftDiscarded) {
+                draftDiscarded = true;
               }
             }
           }
@@ -304,12 +330,19 @@ export default function StoryboardWorkspace({
               ? (initialDocument as unknown[])
               : STARTER_DOCUMENT;
       }
-      if (!fromCourse) doc = stripPlaceholderHeadings(doc);
+      if (!fromCourse) {
+        doc = stripPlaceholderHeadings(doc);
+        // No course content yet: a saved draft with structure is pending.
+        if (!pendingGenRef.current && structureFingerprint(doc) !== structureFingerprint([])) pendingGenRef.current = true;
+      }
       if (!doc.length) doc = STARTER_DOCUMENT;
       initialContent.current = doc;
       sb.setDocument(doc);
       sb.markSaved(doc); // seeding from the backend is not an unsaved edit
       setBooted(true);
+      if (draftDiscarded) {
+        flash('⚠ The course structure was changed after your last saved storyboard draft, so the course is shown. Re-apply any structure changes you still need.');
+      }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sb.loading]);
@@ -361,15 +394,20 @@ export default function StoryboardWorkspace({
   // document (a later Save would write its stale bodies over the approved change).
   const refreshFromCourse = async (opts?: { strict?: boolean }) => {
     if (!courseId || !booted || sbDirtyRef.current) return;
+    // Saved-but-ungenerated structure must survive automatic syncs. An explicit
+    // (strict) refresh is an intentional course change, so it proceeds.
+    if (pendingGenRef.current && !opts?.strict) return;
     try {
       const fresh = await getCourseStoryboardBlocks(courseId);
       // The author may have started typing while this request was in flight;
       // replacing the document now would discard those edits.
       if (sbDirtyRef.current) return;
+      if (pendingGenRef.current && !opts?.strict) return;
       if (fresh.length) {
         editorRef.current?.setDocument(fresh);
         sb.setDocument(fresh);
         sb.markSaved(fresh);
+        if (pendingGenRef.current) await persistCanonical(fresh);
         setHeadings(editorRef.current?.getHeadings() ?? []);
         setSummary(editorRef.current?.getSummary() ?? EMPTY_SUMMARY);
       }
@@ -442,7 +480,21 @@ export default function StoryboardWorkspace({
       // 4. Persist the storyboard snapshot (documentJson) — write what's
       //    currently on screen, so the persisted record always matches the
       //    editor content (this is what Preview + Export read from).
-      if (sb.storyboardId) await sb.save(editorRef.current?.getDocument() as unknown[] | undefined);
+      if (sb.storyboardId) {
+        const snapshot = editorRef.current?.getDocument() as unknown[] | undefined;
+        // Record the course structure this draft is based on; the draft is
+        // "pending generation" while its structure differs from it.
+        let baseline: string | undefined;
+        if (courseId) {
+          try {
+            baseline = structureFingerprint(await getCourseStoryboardBlocks(courseId));
+          } catch {
+            /* keep the previous baseline */
+          }
+        }
+        await sb.save(snapshot, baseline !== undefined ? { _generatedBaseline: baseline } : undefined);
+        if (baseline !== undefined) pendingGenRef.current = structureFingerprint(snapshot) !== baseline;
+      }
       flash(msg);
     } catch (e) {
       flash(`Save failed — ${e instanceof Error ? e.message : 'unknown error'}`);
@@ -521,7 +573,7 @@ export default function StoryboardWorkspace({
     // links — otherwise the saved document grows past the server's request
     // limit ("request entity too large") on Save (ADAPT-3976).
     let imageNote = '';
-    if (mode !== 'reimport' && countInlineImages(blocks as unknown[]) > 0) {
+    if (countInlineImages(blocks as unknown[]) > 0) {
       flash('Uploading imported pictures…');
       const result = await externalizeImportedImages(blocks as unknown[]);
       blocks = result.blocks as typeof blocks;
@@ -543,6 +595,7 @@ export default function StoryboardWorkspace({
           sb.markSaved(fresh);
           setHeadings(editorRef.current?.getHeadings() ?? []);
           setSummary(editorRef.current?.getSummary() ?? EMPTY_SUMMARY);
+          await persistCanonical(fresh);
         }
         const skipped =
           result.unmatchedCounts.topics + result.unmatchedCounts.sections +
@@ -551,7 +604,7 @@ export default function StoryboardWorkspace({
         if (skipped > 0) {
           msg += ` ${skipped} item(s) in the file had no matching existing content and were not added — use Append if you want them included.`;
         }
-        flash(msg);
+        flash(msg + imageNote);
       } catch (e) {
         flash(`Content update failed — ${e instanceof Error ? e.message : 'unknown error'}`);
       }
@@ -589,6 +642,7 @@ export default function StoryboardWorkspace({
           sb.markSaved(fresh);
           setHeadings(editorRef.current?.getHeadings() ?? []);
           setSummary(editorRef.current?.getSummary() ?? EMPTY_SUMMARY);
+          await persistCanonical(fresh);
         }
         await review.refresh();
         let msg = `Replaced with "${fileName}" — ${result.created} created, ${result.updated} updated, ${result.deleted} removed.`;
@@ -698,6 +752,7 @@ export default function StoryboardWorkspace({
         editorRef.current?.setDocument(fresh);
         sb.setDocument(fresh);
         sb.markSaved(fresh);
+        await persistCanonical(fresh);
       }
       await review.refresh();
       setGenResult(result);

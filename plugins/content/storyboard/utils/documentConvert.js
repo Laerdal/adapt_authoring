@@ -1598,6 +1598,32 @@ function pdfWriteTable(doc, content) {
 
 const PDF_BLOCKS_INFO_KEY = 'StoryboardBlocks';
 
+// The embedded block data comes from an UPLOADED file, so it is untrusted: a
+// small gzip stream can inflate enormously. Bound the encoded size, the
+// decompressed size, the block count and the nesting depth before use.
+const PDF_BLOCKS_MAX_ENCODED_CHARS = 4 * 1024 * 1024; // base64 text in the PDF metadata
+const PDF_BLOCKS_MAX_DECODED_BYTES = 16 * 1024 * 1024; // after gunzip
+const PDF_BLOCKS_MAX_COUNT = 20000;
+const PDF_BLOCKS_MAX_DEPTH = 16;
+
+/** True when the block tree is within the count and depth limits (iterative, no recursion). */
+function blocksWithinLimits(list) {
+  let count = 0;
+  const stack = [{ nodes: list, depth: 1 }];
+  while (stack.length) {
+    const { nodes, depth } = stack.pop();
+    if (!Array.isArray(nodes)) continue;
+    if (depth > PDF_BLOCKS_MAX_DEPTH) return false;
+    for (const b of nodes) {
+      if (!b || typeof b !== 'object') return false;
+      count += 1;
+      if (count > PDF_BLOCKS_MAX_COUNT) return false;
+      if (b.children !== undefined) stack.push({ nodes: b.children, depth: depth + 1 });
+    }
+  }
+  return true;
+}
+
 function encodePdfBlocks(blocks) {
   const json = JSON.stringify(Array.isArray(blocks) ? blocks : []);
   return require('zlib').gzipSync(Buffer.from(json, 'utf8')).toString('base64');
@@ -1622,9 +1648,13 @@ async function readEmbeddedPdfBlocks(buffer) {
     const pdf = await task.promise;
     const { info } = await pdf.getMetadata();
     const raw = info && info.Custom && info.Custom[PDF_BLOCKS_INFO_KEY];
-    if (!raw || typeof raw !== 'string') return null;
-    const parsed = JSON.parse(require('zlib').gunzipSync(Buffer.from(raw, 'base64')).toString('utf8'));
-    if (!Array.isArray(parsed) || !parsed.length) return null;
+    if (!raw || typeof raw !== 'string' || raw.length > PDF_BLOCKS_MAX_ENCODED_CHARS) return null;
+    // maxOutputLength makes zlib throw instead of inflating past the cap.
+    const json = require('zlib')
+      .gunzipSync(Buffer.from(raw, 'base64'), { maxOutputLength: PDF_BLOCKS_MAX_DECODED_BYTES })
+      .toString('utf8');
+    const parsed = JSON.parse(json);
+    if (!Array.isArray(parsed) || !parsed.length || !blocksWithinLimits(parsed)) return null;
     return withFreshIds(parsed);
   } catch (e) {
     return null;
@@ -1766,4 +1796,6 @@ async function pdfToBlocks(buffer, meta) {
   return { normalizedDocument, blocks };
 }
 
-module.exports = { blocksToDocx, blocksToPdf, wordToBlocks, pptxToBlocks, pdfToBlocks };
+module.exports = {
+  // Test hooks for the untrusted PDF-metadata limits.
+  _pdfBlockLimits: { blocksWithinLimits, PDF_BLOCKS_MAX_COUNT, PDF_BLOCKS_MAX_DEPTH, PDF_BLOCKS_MAX_ENCODED_CHARS, PDF_BLOCKS_MAX_DECODED_BYTES }, blocksToDocx, blocksToPdf, wordToBlocks, pptxToBlocks, pdfToBlocks };

@@ -29,6 +29,15 @@ describe('externalizeImportedImages (ADAPT-3976)', () => {
     expect(blocks[0].props.data).toContain('data:image'); // input is not mutated
   });
 
+  it('keeps the asset id and preview url for Grouped Content / GMCQ item images (review)', async () => {
+    const r = await externalizeImportedImages([
+      card({ items: [{ title: 'A', body: '', image: PNG }], options: [{ text: 'x', image: PNG, imageUrl: PNG }] }),
+    ]);
+    const data = JSON.parse((r.blocks[0] as { props: { data: string } }).props.data);
+    expect(data.items[0]).toMatchObject({ image: 'course/assets/pic.png', imageAssetId: 'asset-1', imageUrl: '/api/asset/serve/asset-1.png' });
+    expect(data.options[0]).toMatchObject({ image: 'course/assets/pic.png', imageAssetId: 'asset-1', imageUrl: '/api/asset/serve/asset-1.png' });
+  });
+
   it('uploads a repeated picture only once', async () => {
     const r = await externalizeImportedImages([card({ image: { link: PNG, alt: '' } }), card({ image: { link: PNG, alt: '' } })]);
     expect(upload).toHaveBeenCalledTimes(1);

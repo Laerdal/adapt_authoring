@@ -323,9 +323,14 @@ export function buildMediaField(kind: "video" | "audio", media?: MediaData, orig
       merged[key] = { ...edited, ...settings, ...('src' in edited ? { src: edited.src } : {}),
         ...('inlineTranscriptBody' in edited ? { inlineTranscriptBody: edited.inlineTranscriptBody } : {}) };
     }
-    // Keep an author's existing "how to add the transcript" choice.
+    // Keep an author's existing "how to add the transcript" choice — but only
+    // while the source that choice points at still exists; otherwise a deleted
+    // asset transcript would restore "asset" and hide the remaining inline text
+    // (and the reverse), so the newly derived mode stays.
     const prevType = (previous._srcTypeTranscript as Record<string, unknown> | undefined)?._transcriptType;
-    if (type === 'transcript' && prevType && merged._srcTypeTranscript) {
+    const prevSourceKey =
+      prevType === 'asset' ? '_srcAssetTranscript' : prevType === 'transcriptInline' ? '_transcriptInline' : null;
+    if (type === 'transcript' && prevSourceKey && merged._srcTypeTranscript && merged[prevSourceKey]) {
       merged._srcTypeTranscript = { ...(previous._srcTypeTranscript as object) };
     }
     if (index >= 0) tracks[index] = merged;

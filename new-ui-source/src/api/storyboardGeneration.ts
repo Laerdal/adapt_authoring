@@ -40,6 +40,7 @@ import {
   type MediaData,
 } from "@/components/storyboard/mediaMapping";
 import { resolveAdaptComponent } from "./componentMapping";
+import { buildFormItems } from "./formItems";
 
 // sbPlaceholder blocks store the human label; map it back to the storyboard
 // kind so it can be resolved to a component (or reported unsupported).
@@ -534,57 +535,8 @@ export function parseDocToTree(doc: unknown[], resolveExisting: (id: string) => 
         comp.assetId = asset?.assetId;
       } else if (kind === "laerdalForm") {
         // laerdal-form `_items[]` mirrors the sbComponent form-field editor.
-        // Backend accepts these `_inputType` values:
-        // text|textarea|email|url|range|hidden|tel|options|number.
-        const inputTypeFor = (ctl: string): string => {
-          switch ((ctl || "").toLowerCase()) {
-            case "multi-line text":
-              return "textarea";
-            case "number":
-              return "number";
-            case "dropdown":
-              return "options";
-            case "checkbox":
-              // No boolean type on the backend; render as a single-option
-              // multi-select so the field persists and validates.
-              return "options";
-            case "single-line text":
-            default:
-              return "text";
-          }
-        };
-        const slugify = (s: string, i: number) =>
-          (s || `field-${i + 1}`)
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-+|-+$/g, "") || `field-${i + 1}`;
-        const items = (data.fields || []).map((f, i) => {
-          const _inputType = inputTypeFor(f.control || "");
-          const item: Record<string, unknown> = {
-            _inputType,
-            _label: f.label || "",
-            _name: slugify(f.label || "", i),
-            _isRequired: !!f.mandatory,
-          };
-          // The installed adapt-laerdal-form schema nests placeholder/options
-          // per input type (`_inputTypeText._placeholder`, `_inputTypeChoice.
-          // options`, etc.) rather than on the item itself — a flat
-          // `_placeholder`/`options` here lands nowhere the real component (or
-          // its Page Editor / course renderer) ever reads.
-          if (_inputType === "text") item._inputTypeText = { _placeholder: f.placeholder || "" };
-          else if (_inputType === "textarea") item._inputTypeTextArea = { _placeholder: f.placeholder || "" };
-          else if (_inputType === "number") item._inputTypeNumber = { _placeholder: f.placeholder || "" };
-          else if (_inputType === "options") {
-            const isCheckbox = (f.control || "").toLowerCase() === "checkbox";
-            // The form template renders type="checkbox" only when
-            // `_isMultiSelect` is true; otherwise it falls back to radio.
-            item._inputTypeChoice = {
-              options: isCheckbox ? [{ label: f.placeholder || "Yes" }] : [],
-              _isMultiSelect: isCheckbox,
-            };
-          }
-          return item;
-        });
+        // Shared with the Save path (formItems.ts) so both build the same fields.
+        const items = buildFormItems(data.fields);
         comp.assessmentPatch = { _items: items };
       }
     } else if (type === "sbAssessment") {

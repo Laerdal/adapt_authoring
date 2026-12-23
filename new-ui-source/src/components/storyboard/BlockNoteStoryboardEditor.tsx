@@ -338,11 +338,21 @@ function BlockNoteStoryboardEditorImpl(
       const idx = doc.findIndex((b) => b.id === anchorBlock.id);
       const plan = idx >= 0 ? planMissingStructure(doc as never, idx) : null;
       if (!plan) return editor.insertBlocks([block as never], anchorBlock as never, 'after')[0];
-      const headings = plan.levels.map((level) => blockForKind('heading', level));
-      if (plan.insertAt <= idx) {
+      // Block references are captured up front; they stay valid while we insert.
+      const refs = doc as unknown as Array<{ id: string }>;
+      // 1. Missing PARENTS of headings that already exist (e.g. a Content Group
+      //    directly under a Topic) go in front of that heading, which is reused.
+      for (const p of plan.before) {
+        const target = refs[p.at];
+        if (target) editor.insertBlocks(p.levels.map((level) => blockForKind('heading', level)) as never[], target as never, 'before');
+      }
+      if (!plan.tail) return editor.insertBlocks([block as never], anchorBlock as never, 'after')[0];
+      // 2. Missing deepest levels for content with no open heading above it.
+      const headings = plan.tail.levels.map((level) => blockForKind('heading', level));
+      if (plan.tail.insertAt <= idx) {
         // Loose content sits between the last heading and the anchor: the new
         // headings go above it so it joins the new Content Group.
-        editor.insertBlocks(headings as never[], doc[plan.insertAt], 'before');
+        editor.insertBlocks(headings as never[], refs[plan.tail.insertAt] as never, 'before');
         return editor.insertBlocks([block as never], anchorBlock as never, 'after')[0];
       }
       const inserted = editor.insertBlocks([...headings, block] as never[], anchorBlock as never, 'after');
