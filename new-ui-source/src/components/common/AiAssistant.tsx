@@ -495,8 +495,11 @@ function AiAssistantInner({
   }
 
   // ── Conversations ──────────────────────────────────────────────────────
-  async function newChat() {
-    if (busy || resetting) return
+  // `force` is for deleting the active chat mid-request: the pending reply is
+  // invalidated (reqRef bump) so it can't resurrect the deleted conversation.
+  async function newChat(force = false) {
+    if (!force && (busy || resetting)) return
+    if (force) setBusy(false)
     setReadOnly(false)
     reqRef.current++
     stopSpeaking()
@@ -545,7 +548,7 @@ function AiAssistantInner({
       saveSamHistory(scope, next)
       return next
     })
-    if (id === convIdRef.current) void newChat()
+    if (id === convIdRef.current) void newChat(true)
   }
 
   function updateSettings(next: SamSettings) {
@@ -738,7 +741,7 @@ function AiAssistantInner({
 
             <button
               type="button"
-              onClick={newChat}
+              onClick={() => void newChat()}
               disabled={busy || resetting}
               title="New chat"
               aria-label="New chat"
