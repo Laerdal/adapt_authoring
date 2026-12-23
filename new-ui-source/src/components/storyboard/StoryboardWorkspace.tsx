@@ -13,7 +13,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, PanelLeftOpen, PanelRightOpen } from 'lucide-react';
+import { Loader2, PanelLeftOpen, PanelRightOpen, X } from 'lucide-react';
 import { usePageLoader } from '@/hooks';
 import type {
   ActiveBlockInfo,
@@ -44,6 +44,7 @@ import {
 import type { ImportMode, NormalizedDocument } from '@/types/storyboardImport';
 import { applyContentOnlyImport } from '@/api/storyboardContentUpdate';
 import ImportPreviewDialog from './ImportPreviewDialog';
+import { countInlineImages, externalizeImportedImages } from './importImages';
 import { isDefaultSchemaTitle, stripPlaceholderHeadings } from './placeholderTitles';
 import {
   planStoryboardGeneration,
@@ -249,10 +250,16 @@ export default function StoryboardWorkspace({
   usePageLoader(sb.loading || !booted);
   // block id → generated content id, for idempotent regeneration (AC11).
   const generatedMap = useRef<Record<string, string>>({});
+  // Block ids of a document — used to tell whether the saved storyboard has
+  // structure the course doesn't have yet (ADAPT-3976).
+  const idsOf = (d: unknown[] | undefined): Set<string> =>
+    new Set((d ?? []).map((b) => (b as { id?: string }).id).filter((x): x is string => !!x));
 
-  const flash = (msg: string, ms: number = 2600) => {
+  // Shown until the author dismisses it — never auto-hidden (ADAPT-3976: a
+  // timed pop-up vanished before long save/validation messages could be read).
+  // `_ms` is kept so existing call sites compile; it no longer applies.
+  const flash = (msg: string, _ms?: number) => {
     setToast(msg);
-    window.setTimeout(() => setToast(undefined), ms);
   };
 
   // Once the storyboard has loaded, decide the editor's initial content. The
@@ -272,6 +279,18 @@ export default function StoryboardWorkspace({
           if (courseBlocks.length) {
             doc = courseBlocks;
             fromCourse = true;
+            // A saved storyboard whose structure differs from the course holds
+            // changes that haven't been generated yet — keep them instead of
+            // reverting to the course (which Save no longer updates).
+            const saved = Array.isArray(sb.document) ? (sb.document as unknown[]) : [];
+            if (saved.length) {
+              const a = idsOf(courseBlocks);
+              const b = idsOf(saved);
+              if (a.size !== b.size || [...a].some((id) => !b.has(id))) {
+                doc = saved;
+                fromCourse = false;
+              }
+            }
           }
         } catch {
           /* fall back to the saved snapshot / starter below */
@@ -411,28 +430,13 @@ export default function StoryboardWorkspace({
         // 1. Write edits to EXISTING course content (titles, text, media/_media).
         const r = await saveStoryboardToCourse(courseId, doc);
         msg = `Saved to course — ${r.updatedTitles} title(s), ${r.updatedBodies} content edit(s).`;
-        // 2. New blocks/components (incl. new media) → additively create them in
-        //    the backend so nothing is left only in the draft. Never deletes.
+        // 2. Structure (new/removed/moved pages, sections, cards) is NOT written
+        //    to the course on Save — only Generate Course does that, so the
+        //    course (and its Preview) keeps showing the last generated
+        //    content until then. The pending changes live in the saved
+        //    storyboard snapshot below.
         if (r.unmapped > 0) {
-          const result = await generateStoryboardCourse(courseId, doc, generatedMap.current, { skipDeletes: true });
-          generatedMap.current = { ...generatedMap.current, ...result.blockToContent };
-          if (sb.storyboardId) await updateStoryboard(sb.storyboardId, { _generatedContentMap: generatedMap.current });
-          if (result.created) msg += ` ${result.created} new item(s) added to the course.`;
-          // Media/assessment can't persist if their component type isn't
-          // installed — surface it instead of silently degrading to text.
-          if (result.missingTypes.length) {
-            msg += ` ⚠ Not generated (no installed plugin): ${result.missingTypes.join(', ')} — install the component plugin, then Save again. Your storyboard content is kept.`;
-          }
-          // 3. Re-seed from the backend so the storyboard mirrors the saved
-          //    course (new content ids + canonical media) — no manual refresh.
-          const fresh = await getCourseStoryboardBlocks(courseId);
-          if (fresh.length) {
-            editorRef.current?.setDocument(fresh);
-            sb.setDocument(fresh);
-            sb.markSaved(fresh);
-            setHeadings(editorRef.current?.getHeadings() ?? []);
-            setSummary(editorRef.current?.getSummary() ?? EMPTY_SUMMARY);
-          }
+          msg += ` ${r.unmapped} new item(s) will be added to the course when you Generate Course.`;
         }
       }
       // 4. Persist the storyboard snapshot (documentJson) — write what's
@@ -502,7 +506,8 @@ export default function StoryboardWorkspace({
   // confirmGenerate.
   const handleConfirmImport = async (mode: ImportMode) => {
     if (!importPreview) return;
-    const { blocks, fileName } = importPreview;
+    const { fileName } = importPreview;
+    let blocks = importPreview.blocks;
     const hierarchyIssues = validateStoryboardHierarchy(blocks as unknown[]);
     if (hierarchyIssues.length > 0) {
       flash(`Import blocked — ${hierarchyIssues[0]}`);
@@ -510,6 +515,20 @@ export default function StoryboardWorkspace({
       return;
     }
     setImportPreview(null);
+
+    // Pictures arrive inlined as base64 in the card data. Upload them to the
+    // asset library now (after the author confirmed) and keep only their
+    // links — otherwise the saved document grows past the server's request
+    // limit ("request entity too large") on Save (ADAPT-3976).
+    let imageNote = '';
+    if (mode !== 'reimport' && countInlineImages(blocks as unknown[]) > 0) {
+      flash('Uploading imported pictures…');
+      const result = await externalizeImportedImages(blocks as unknown[]);
+      blocks = result.blocks as typeof blocks;
+      if (result.failed > 0) {
+        imageNote = ` ⚠ ${result.failed} picture(s) could not be uploaded and were left empty — add them again.`;
+      }
+    }
 
     if (mode === 'reimport') {
       if (!courseId) return;
@@ -576,7 +595,7 @@ export default function StoryboardWorkspace({
         if (result.missingTypes.length) {
           msg += ` ⚠ Not generated (no installed plugin): ${result.missingTypes.join(', ')}.`;
         }
-        flash(msg);
+        flash(msg + imageNote);
       } catch (e) {
         flash(`Replace failed — ${e instanceof Error ? e.message : 'unknown error'}`);
       }
@@ -591,7 +610,7 @@ export default function StoryboardWorkspace({
     sb.setDocument(nextDoc);
     setHeadings(editorRef.current?.getHeadings() ?? []);
     setSummary(editorRef.current?.getSummary() ?? EMPTY_SUMMARY);
-    flash(`Imported "${fileName}" (${blocks.length} block(s)) — review, then Save.`);
+    flash(`Imported "${fileName}" (${blocks.length} block(s)) — review, then Save.${imageNote}`);
   };
 
   // Export the storyboard to Word or PDF — both server-built (AC10).
@@ -931,10 +950,15 @@ export default function StoryboardWorkspace({
 
       {toast && (
         <div
-          className="fixed bottom-6 left-1/2 z-50 max-w-lg -translate-x-1/2 whitespace-pre-line rounded-lg bg-foreground px-4 py-2 text-left text-sm text-background shadow-lg"
-          onClick={() => setToast(undefined)}
+          role={/fail|blocked|error/i.test(toast) ? 'alert' : 'status'}
+          className={`life-notice fixed bottom-6 left-1/2 z-50 -translate-x-1/2 ${
+            /fail|blocked|error/i.test(toast) ? 'life-notice--critical' : /⚠|already has|can hold up to/.test(toast) ? 'life-notice--warning' : ''
+          }`}
         >
-          {toast}
+          <div className="">{toast}</div>
+          <button type="button" className="life-icon-btn life-icon-btn--sm" aria-label="Dismiss message" onClick={() => setToast(undefined)}>
+            <X size={16} aria-hidden="true" />
+          </button>
         </div>
       )}
     </div>

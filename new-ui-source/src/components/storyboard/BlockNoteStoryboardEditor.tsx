@@ -40,6 +40,7 @@ import {
   type StoryboardInsertKind,
   type StoryboardSummary,
 } from '@/types/storyboard';
+import { planMissingStructure } from './storyboardStructure';
 import { NEW_TOPIC_TITLE, NEW_SECTION_TITLE, NEW_CONTENT_GROUP_TITLE } from '@/constants/structureDefaults';
 import { storyboardSchema } from './schema';
 import { makeComponentBlock, isComponentKind, COMPONENT_META, type ComponentKind } from './blocks/componentBlock';
@@ -241,9 +242,7 @@ function BlockNoteStoryboardEditorImpl(
       return {
         ok: false,
         warning:
-          MAX_COMPONENTS_PER_BLOCK === 1
-            ? 'This Content Group already has a component. Add a new Content Group (H3) for more.'
-            : `A Content Group can hold up to ${MAX_COMPONENTS_PER_BLOCK} components. Add a new Content Group (H3) for more.`,
+          `This Content Group already has ${MAX_COMPONENTS_PER_BLOCK} components (the maximum). Add a new Content Group (H3) for more.`,
       };
     },
     [componentsInContainer]
@@ -329,6 +328,29 @@ function BlockNoteStoryboardEditorImpl(
     return { topics, sections, contentItems, assets, textBlocks, hasVisual, hasAssessment };
   }, [editor]);
 
+  // Insert a component block after `anchorBlock`, first creating any missing
+  // Topic / Section / Content Group headings above it — so a component added
+  // to an empty or partly-structured storyboard gets its basic structure, as
+  // in the Page Editor. Returns the inserted component block.
+  const insertWithStructure = useCallback(
+    (block: Record<string, unknown>, anchorBlock: { id: string }) => {
+      const doc = editor.document;
+      const idx = doc.findIndex((b) => b.id === anchorBlock.id);
+      const plan = idx >= 0 ? planMissingStructure(doc as never, idx) : null;
+      if (!plan) return editor.insertBlocks([block as never], anchorBlock as never, 'after')[0];
+      const headings = plan.levels.map((level) => blockForKind('heading', level));
+      if (plan.insertAt <= idx) {
+        // Loose content sits between the last heading and the anchor: the new
+        // headings go above it so it joins the new Content Group.
+        editor.insertBlocks(headings as never[], doc[plan.insertAt], 'before');
+        return editor.insertBlocks([block as never], anchorBlock as never, 'after')[0];
+      }
+      const inserted = editor.insertBlocks([...headings, block] as never[], anchorBlock as never, 'after');
+      return inserted[inserted.length - 1];
+    },
+    [editor]
+  );
+
   const insert = useCallback(
     (kind: StoryboardInsertKind, opts?: { level?: number; afterId?: string }): { ok: boolean; warning?: string } => {
       // Anchor to the end of the current structural section (Topic/Section/
@@ -347,16 +369,14 @@ function BlockNoteStoryboardEditorImpl(
         if (!capacity.ok) return capacity;
       }
 
-      const inserted = editor.insertBlocks(
-        [blockForKind(kind, opts?.level) as never],
-        anchorBlock,
-        'after'
-      );
-      const first = inserted[0];
+      const first =
+        kind === 'heading'
+          ? editor.insertBlocks([blockForKind(kind, opts?.level) as never], anchorBlock, 'after')[0]
+          : insertWithStructure(blockForKind(kind, opts?.level), anchorBlock);
       if (first) editor.setTextCursorPosition(first, 'end');
       return { ok: true };
     },
-    [editor, checkGroupCapacity]
+    [editor, checkGroupCapacity, insertWithStructure]
   );
 
   // Insert a pre-populated component card (AI Assistance → Insert). Only
@@ -379,16 +399,11 @@ function BlockNoteStoryboardEditorImpl(
       const capacity = checkGroupCapacity(anchorBlock.id);
       if (!capacity.ok) return { id: null, warning: capacity.warning };
 
-      const inserted = editor.insertBlocks(
-        [makeComponentBlock(kind as ComponentKind, opts) as never],
-        anchorBlock,
-        'after'
-      );
-      const first = inserted[0];
+      const first = insertWithStructure(makeComponentBlock(kind as ComponentKind, opts), anchorBlock);
       if (first) editor.setTextCursorPosition(first, 'end');
       return { id: first?.id ?? null };
     },
-    [editor, checkGroupCapacity]
+    [editor, checkGroupCapacity, insertWithStructure]
   );
 
   const focusBlock = useCallback(
@@ -550,9 +565,7 @@ function BlockNoteStoryboardEditorImpl(
         );
         if (componentsInContainer(block.id, simulatedDoc) > MAX_COMPONENTS_PER_BLOCK) {
           onWarning?.(
-            MAX_COMPONENTS_PER_BLOCK === 1
-              ? 'This Content Group already has a component. Add a new Content Group (H3) for more.'
-              : `A Content Group can hold up to ${MAX_COMPONENTS_PER_BLOCK} components. Add a new Content Group (H3) for more.`
+            `This Content Group already has ${MAX_COMPONENTS_PER_BLOCK} components (the maximum). Add a new Content Group (H3) for more.`
           );
           return;
         }

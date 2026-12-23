@@ -253,7 +253,7 @@ function HeaderBtn({ onClick, active, children, title }: { onClick: () => void; 
       type="button"
       onClick={onClick}
       title={title}
-      className={`life-btn life-btn--secondary ${active ? '!bg-[var(--life-primary-100)]' : ''}`}
+      className={`life-btn life-btn--secondary life-btn--sm ${active ? '!bg-[var(--life-primary-100)]' : ''}`}
       aria-pressed={active === undefined ? undefined : active}
     >
       {children}
@@ -347,10 +347,10 @@ function AssetField({
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={value?.link}>
               {value?.link}
             </span>
-            <button type="button" onClick={() => setPicking(true)} className="rounded border border-primary px-2 py-0.5 text-xs text-primary hover:bg-primary/5">
+            <button type="button" onClick={() => setPicking(true)} className="life-btn life-btn--secondary life-btn--sm">
               Change
             </button>
-            <button type="button" onClick={() => onChange(undefined)} className="rounded border border-[var(--life-critical-500)] px-2 py-0.5 text-xs text-[var(--life-critical-600)] hover:bg-[var(--life-critical-050)]">
+            <button type="button" onClick={() => onChange(undefined)} className="life-btn life-btn--danger life-btn--sm">
               Remove
             </button>
           </div>
@@ -369,7 +369,7 @@ function AssetField({
             placeholder={EXTERNAL_ASSET_PLACEHOLDER[assetType]}
             className={inputCls}
           />
-          <button type="button" onClick={applyExternal} className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground">
+          <button type="button" onClick={applyExternal} className="life-btn life-btn--primary life-btn--sm">
             Add
           </button>
           <button type="button" onClick={() => setExternal(false)} className="text-xs text-muted-foreground hover:text-foreground">
@@ -383,14 +383,14 @@ function AssetField({
           <button
             type="button"
             onClick={() => setPicking(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+            className="life-btn life-btn--primary life-btn--sm"
           >
             <FolderOpen className="h-3.5 w-3.5" /> Select an Asset
           </button>
           <button
             type="button"
             onClick={() => setExternal(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/5"
+            className="life-btn life-btn--secondary life-btn--sm"
           >
             <Link2 className="h-3.5 w-3.5" /> Select an External Asset
           </button>
@@ -543,7 +543,7 @@ function ComponentBody({ kind, data, set, blockId }: { kind: ComponentKind; data
             />
           </div>
         ))}
-        <button type="button" onClick={() => setItems([...items, { title: '', body: '', image: '' }])} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+        <button type="button" onClick={() => setItems([...items, { title: '', body: '', image: '' }])} className="life-btn life-btn--text life-btn--sm">
           <Plus className="h-3 w-3" /> Add item
         </button>
       </div>
@@ -632,7 +632,7 @@ function ComponentBody({ kind, data, set, blockId }: { kind: ComponentKind; data
             </label>
           </div>
         ))}
-        <button type="button" onClick={() => setFields([...fields, { control: 'Single-Line Text', label: '', placeholder: '', mandatory: false }])} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+        <button type="button" onClick={() => setFields([...fields, { control: 'Single-Line Text', label: '', placeholder: '', mandatory: false }])} className="life-btn life-btn--text life-btn--sm">
           <Plus className="h-3 w-3" /> Add form control
         </button>
       </div>
@@ -726,7 +726,7 @@ function ComponentBody({ kind, data, set, blockId }: { kind: ComponentKind; data
           <button
             type="button"
             onClick={() => setBands([...bands, { score: 0, feedback: '', allowRetry: false }])}
-            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            className="life-btn life-btn--text life-btn--sm"
           >
             <Plus className="h-3 w-3" /> Add band
           </button>
@@ -1019,7 +1019,7 @@ export const componentBlock = createReactBlockSpec(
 
       if (collapsed) {
         return (
-          <div className="group relative my-2 rounded-lg border border-border bg-background/50 p-3" contentEditable={false}>
+          <div className="sb-block-card group relative" contentEditable={false}>
             {/* Badge/type indicator at the top */}
             <div className="mb-2 flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1029,7 +1029,7 @@ export const componentBlock = createReactBlockSpec(
                 type="button"
                 onClick={() => setCollapsed(false)}
                 title="Edit content"
-                className="life-btn life-btn--secondary"
+                className="life-btn life-btn--secondary life-btn--sm"
               >
                 <Pencil className="h-3 w-3" /> Edit
               </button>
@@ -1041,7 +1041,7 @@ export const componentBlock = createReactBlockSpec(
       }
 
       return (
-        <div className="my-2 rounded-lg border p-3" contentEditable={false}>
+        <div className="sb-block-card" contentEditable={false}>
           {/* Header */}
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">

@@ -3167,8 +3167,6 @@ export async function getCourseStoryboardBlocks(courseId: string): Promise<unkno
       // So for those kinds, `body` is the question source; title/displayTitle
       // only surface as the separate block-level Title input when they carry
       // something OTHER than that generic default (an author-set label).
-      // Other assessment kinds (matching/slider/etc — not verified against
-      // this issue) keep the original displayTitle-first priority.
       const isMcqShaped = sbKind === "mcq" || sbKind === "gmcq";
       const ASSESSMENT_GENERIC_TITLES = new Set(["Check your understanding"]);
       const isGenericOrDefaultTitle = (t: string) => isDefaultSchemaTitle(t) || (isMcqShaped && ASSESSMENT_GENERIC_TITLES.has(t));
@@ -3179,9 +3177,12 @@ export async function getCourseStoryboardBlocks(courseId: string): Promise<unkno
       // `data.question` is HTML (BasicRichTextEditor) — same fix as
       // description above; this used to strip all formatting on reload.
       const bodyText = comp.body || "";
-      const questionSeed = isMcqShaped
-        ? bodyText || cleanDisplayTitle || cleanTitle
-        : cleanDisplayTitle || cleanTitle || bodyText;
+      // Save writes the question to `body` (and the title to displayTitle) for
+      // EVERY assessment kind, so body is always the question source on read-
+      // back; title only seeds it when body is empty (legacy content).
+      // Title-first for non-MCQ kinds made Matching show its title as the
+      // question body after Save + reload (ADAPT-3976).
+      const questionSeed = bodyText || cleanDisplayTitle || cleanTitle;
       // Block-title input stays empty unless the AT stored a distinct `title`
       // (independent of displayTitle) — avoids duplicating displayTitle into
       // the block-title input on reload.

@@ -331,6 +331,24 @@ function tableContentToDocxTable(content) {
   return new Table({ rows: tableRows, width: { size: 100, type: WidthType.PERCENTAGE } });
 }
 
+// Absolute URL for an internal DAM asset. A relative /api/asset/serve path is
+// useless inside an exported file (PDF readers resolve it to file:///…), so
+// prefer the origin of the request that triggered the export (ctx.baseUrl),
+// then the configured server URL.
+function assetServeUrl(assetRec, ctx) {
+  let baseUrl = (ctx && ctx.baseUrl) || '';
+  if (!baseUrl) {
+    try {
+      baseUrl = require('../../../../').getServerURL() || '';
+    } catch (e) {
+      /* no app context (e.g. a standalone script) */
+    }
+  }
+  baseUrl = String(baseUrl).replace(/\/+$/, '');
+  const relPath = `/api/asset/serve/${assetRec._id}`;
+  return baseUrl ? `${baseUrl}${relPath}` : relPath;
+}
+
 function safeParse(value, fallback) {
   if (typeof value !== 'string') return value == null ? fallback : value;
   try {
@@ -540,7 +558,16 @@ async function sbComponentToDocxParagraphs(children, props, ctx) {
       await pushImageRef(children, media.poster, 'Poster', ctx);
     }
     if (hasMediaAsset) {
-      const link = String((media.asset && (media.asset.link || media.asset.url)) || '');
+      let link = String((media.asset && (media.asset.link || media.asset.url)) || '');
+      if (link && !/^https?:\/\//i.test(link)) {
+        // Internal DAM asset: link to the absolute asset-serve URL so it is clickable.
+        try {
+          const assetRec = await assetResolver.resolveAnyAssetRecord(media.asset, ctx);
+          if (assetRec && assetRec._id) link = assetServeUrl(assetRec, ctx);
+        } catch (e) {
+          /* keep the plain-text reference */
+        }
+      }
       if (link) {
         children.push(
           new Paragraph({
@@ -1010,16 +1037,7 @@ async function pdfLinkInternalAsset(doc, ref, ctx) {
   }
   if (!assetRec || !assetRec._id) return false;
 
-  let baseUrl = '';
-  try {
-    baseUrl = require('../../../../').getServerURL() || '';
-  } catch (e) {
-    /* no app context (e.g. a standalone script) — link falls back to a
-       relative path below, which a reader can't follow, but the attachment
-       (if small enough) still makes the file accessible. */
-  }
-  const relPath = `/api/asset/serve/${assetRec._id}`;
-  const url = baseUrl ? `${baseUrl}${relPath}` : relPath;
+  const url = assetServeUrl(assetRec, ctx);
 
   pdfResetText(doc);
   doc.font(PDF_FONT_REGULAR).fillColor('#0645AD').text(url, { link: url, underline: true, indent: 12 });
@@ -1578,6 +1596,41 @@ function pdfWriteTable(doc, content) {
   doc.moveDown(0.4);
 }
 
+const PDF_BLOCKS_INFO_KEY = 'StoryboardBlocks';
+
+function encodePdfBlocks(blocks) {
+  const json = JSON.stringify(Array.isArray(blocks) ? blocks : []);
+  return require('zlib').gzipSync(Buffer.from(json, 'utf8')).toString('base64');
+}
+
+// Fresh ids so imported blocks never collide with the ones already in the
+// target storyboard (Append mode); structure and props are kept as-is.
+function withFreshIds(list) {
+  const { randomUUID } = require('crypto');
+  return (Array.isArray(list) ? list : []).map((b) => ({
+    ...b,
+    id: `${String(b.type || 'b').startsWith('sb') ? 'rc' : 'h'}-${randomUUID()}`,
+    children: withFreshIds(b.children),
+  }));
+}
+
+/** Blocks embedded by blocksToPdf, or null if absent/unreadable (never throws). */
+async function readEmbeddedPdfBlocks(buffer) {
+  try {
+    const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
+    const task = pdfjsLib.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true });
+    const pdf = await task.promise;
+    const { info } = await pdf.getMetadata();
+    const raw = info && info.Custom && info.Custom[PDF_BLOCKS_INFO_KEY];
+    if (!raw || typeof raw !== 'string') return null;
+    const parsed = JSON.parse(require('zlib').gunzipSync(Buffer.from(raw, 'base64')).toString('utf8'));
+    if (!Array.isArray(parsed) || !parsed.length) return null;
+    return withFreshIds(parsed);
+  } catch (e) {
+    return null;
+  }
+}
+
 async function blocksToPdf(blocks, title, ctx) {
   const PDFDocument = require('pdfkit');
   // `bufferPages: true` lets pdfkit compute layout on a per-page basis so
@@ -1649,6 +1702,15 @@ async function blocksToPdf(blocks, title, ctx) {
       }
     }
   }
+  // Carry the original blocks inside the PDF so a later import can restore
+  // every card's real type/data. A PDF's visible text has no reliable way to
+  // say "this was a Matching card" — without this, import degraded cards to
+  // Text/Graphic (ADAPT-3976). Same idea as the DOCX card markers.
+  try {
+    doc.info[PDF_BLOCKS_INFO_KEY] = encodePdfBlocks(blocks);
+  } catch (e) {
+    console.error('[storyboard] could not embed blocks in PDF:', e && e.message);
+  }
   doc.end();
   return done;
 }
@@ -1694,6 +1756,12 @@ function pptxToBlocks(buffer) {
 // this is a thin delegate, same shape as wordToBlocks.
 async function pdfToBlocks(buffer, meta) {
   const normalizedDocument = await parsePdfToNormalizedDocument(buffer, meta);
+  const embedded = await readEmbeddedPdfBlocks(buffer);
+  if (embedded) {
+    // Exported by Storyboard: restore the original cards verbatim.
+    normalizedDocument.metadata.fidelity = 'high';
+    return { normalizedDocument, blocks: embedded };
+  }
   const blocks = normalizedDocumentToBlockNote(normalizedDocument);
   return { normalizedDocument, blocks };
 }
