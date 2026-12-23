@@ -1,6 +1,6 @@
 // "+" attach menu — Figma node 1979:7529 — plus the capture helpers behind it.
 
-import { Camera, CirclePlus, MousePointerClick, Scan, Upload } from 'lucide-react'
+import { CirclePlus, MousePointerClick, Upload } from 'lucide-react'
 
 export interface SamAttachment {
   id: string
@@ -14,12 +14,13 @@ export interface SamAttachment {
 
 export type AttachAction = 'point' | 'library' | 'upload' | 'screenshot' | 'camera'
 
+// Screenshot / camera are not offered: Sam's chat backend only receives text
+// (`text`) from attachments, so an image's dataUrl would never reach it.
+// Re-add them (and the capture helpers below) once images can be sent.
 const ITEMS: { action: AttachAction; label: string; icon: React.ReactNode }[] = [
   { action: 'point', label: 'Point at something on the page', icon: <MousePointerClick className="h-5 w-5" strokeWidth={1.75} /> },
   { action: 'library', label: 'Add file from library', icon: <CirclePlus className="h-5 w-5" strokeWidth={1.75} /> },
   { action: 'upload', label: 'Upload file', icon: <Upload className="h-5 w-5" strokeWidth={1.75} /> },
-  { action: 'screenshot', label: 'Take a screenshot', icon: <Scan className="h-5 w-5" strokeWidth={1.75} /> },
-  { action: 'camera', label: 'Take photo with device camera', icon: <Camera className="h-5 w-5" strokeWidth={1.75} /> },
 ]
 
 export default function SamAttachMenu({ onPick }: { onPick: (action: AttachAction) => void }) {
@@ -101,9 +102,7 @@ export function readUploadedFile(file: File): Promise<SamAttachment> {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error(`Couldn’t read ${file.name}.`))
     if (file.type.startsWith('image/')) {
-      reader.onload = () =>
-        resolve({ id: attachmentId(), kind: 'image', name: file.name, dataUrl: String(reader.result) })
-      reader.readAsDataURL(file)
+      reject(new Error('Sam can’t read images yet. Attach a text file instead.'))
     } else if (file.type.startsWith('text/') || TEXT_FILE.test(file.name)) {
       reader.onload = () =>
         resolve({ id: attachmentId(), kind: 'file', name: file.name, text: String(reader.result).slice(0, MAX_TEXT) })

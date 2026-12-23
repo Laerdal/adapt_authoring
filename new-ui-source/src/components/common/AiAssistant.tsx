@@ -28,7 +28,7 @@ import { useAuth } from '@/context/AuthContext'
 import SamaritanIcon from '@/components/storyboard/SamaritanIcon'
 import { aiTutorChat, aiTutorClearHistory, aiTutorCredits, type AiTutorContext, type AiTutorCredits } from '@/api/ai'
 import SamAttachMenu, {
-  attachmentId, captureScreenshot, capturePhoto, pickPageElement, readUploadedFile,
+  attachmentId, pickPageElement, readUploadedFile,
   type AttachAction, type SamAttachment,
 } from './sam/SamAttachMenu'
 import SamHistorySlideOver from './sam/SamHistorySlideOver'
@@ -599,10 +599,6 @@ function AiAssistantInner({
         pickRef.current = null
         setPicking(false)
         if (picked) addAttachment(picked)
-      } else if (action === 'screenshot') {
-        addAttachment(await captureScreenshot())
-      } else if (action === 'camera') {
-        addAttachment(await capturePhoto())
       }
     } catch (err) {
       setPicking(false)
