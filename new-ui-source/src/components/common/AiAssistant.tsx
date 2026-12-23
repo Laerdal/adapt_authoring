@@ -227,6 +227,9 @@ function AiAssistantInner({
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  // New chat is waiting on the server-side history reset. Tracked apart from
+  // `busy` so it shows no Stop button and Stop can't unblock sending early.
+  const [resetting, setResetting] = useState(false)
   const [includeContext, setIncludeContext] = useState(true)
   const [messages, setMessages] = useState<SamMessage[]>([{ role: 'ai', text: GREETING }])
   const [settings, setSettings] = useState<SamSettings>(() => loadSamSettings(scope))
@@ -362,7 +365,7 @@ function AiAssistantInner({
   const send = useCallback(
     async (rawText?: string, opts?: { chip?: boolean }): Promise<string | null> => {
       const msg = (rawText ?? input).trim()
-      if (!msg || busy) return null
+      if (!msg || busy || resetting) return null
       const reqId = ++reqRef.current
       const sentAttachments = attachments
       setMessages((prev) => [...prev, { role: 'user', text: msg, chip: opts?.chip }])
@@ -408,7 +411,7 @@ function AiAssistantInner({
         }
       }
     },
-    [input, busy, attachments, includeContext, routeHint, settings, refreshCredits]
+    [input, busy, resetting, attachments, includeContext, routeHint, settings, refreshCredits]
   )
 
   // ── Action runs (storyboard card dropdown) ─────────────────────────────
@@ -488,7 +491,7 @@ function AiAssistantInner({
 
   // ── Conversations ──────────────────────────────────────────────────────
   async function newChat() {
-    if (busy) return
+    if (busy || resetting) return
     reqRef.current++
     stopSpeaking()
     setSpeakingIdx(null)
@@ -498,13 +501,13 @@ function AiAssistantInner({
     setAttachments([])
     setNotice(null)
     setView('chat')
-    setBusy(true) // block sending until the server-side history reset lands
+    setResetting(true) // block sending until the server-side history reset lands
     try {
       await aiTutorClearHistory()
     } catch {
       // nothing actionable for the user here
     } finally {
-      setBusy(false)
+      setResetting(false)
     }
   }
 
@@ -728,7 +731,7 @@ function AiAssistantInner({
             <button
               type="button"
               onClick={newChat}
-              disabled={busy}
+              disabled={busy || resetting}
               title="New chat"
               aria-label="New chat"
               className={iconBtn}
@@ -899,7 +902,7 @@ function AiAssistantInner({
                             <button
                               type="button"
                               role="menuitem"
-                              disabled={busy}
+                              disabled={busy || resetting}
                               onClick={() => tryAgain(i)}
                               className="flex items-center gap-2 px-4 py-2 text-left font-bold hover:bg-[var(--life-color-bg-surface-primary,#d4e9f2)] disabled:opacity-40"
                               style={{ fontSize: 14 }}
@@ -1051,7 +1054,7 @@ function AiAssistantInner({
                   onChange={handleTextareaChange}
                   onKeyDown={handleKeyDown}
                   rows={1}
-                  disabled={busy}
+                  disabled={busy || resetting}
                   aria-label="Message Sam"
                   placeholder="Sam here – what do you want to do?..."
                   className="w-full resize-none bg-transparent outline-none placeholder:italic disabled:opacity-60"
