@@ -340,6 +340,22 @@ function AiAssistantInner({
     []
   )
 
+  // The panel only hides when closed (the widget stays mounted), so stop
+  // dictation / read-aloud / picking here too, and reset their UI state.
+  useEffect(() => {
+    if (open) return
+    recRef.current?.abort()
+    stopSpeaking()
+    pickRef.current?.cancel()
+    pickRef.current = null
+    setDictating(false)
+    setSpeakingIdx(null)
+    setPicking(false)
+    setVoiceOpen(false)
+    setAttachOpen(false)
+    setMoreIdx(null)
+  }, [open])
+
   const routeHint = useMemo(() => context.toLowerCase().replace(/\s+/g, '-'), [context])
 
   // ── Sending ────────────────────────────────────────────────────────────
