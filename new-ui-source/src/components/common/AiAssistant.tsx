@@ -230,6 +230,10 @@ function AiAssistantInner({
   // New chat is waiting on the server-side history reset. Tracked apart from
   // `busy` so it shows no Stop button and Stop can't unblock sending early.
   const [resetting, setResetting] = useState(false)
+  // A chat reopened from history is read-only: the AI Tutor backend only keeps
+  // the current session's memory (no API to restore an old conversation), so a
+  // follow-up would be answered with the wrong context.
+  const [readOnly, setReadOnly] = useState(false)
   const [includeContext, setIncludeContext] = useState(true)
   const [messages, setMessages] = useState<SamMessage[]>([{ role: 'ai', text: GREETING }])
   const [settings, setSettings] = useState<SamSettings>(() => loadSamSettings(scope))
@@ -365,7 +369,7 @@ function AiAssistantInner({
   const send = useCallback(
     async (rawText?: string, opts?: { chip?: boolean }): Promise<string | null> => {
       const msg = (rawText ?? input).trim()
-      if (!msg || busy || resetting) return null
+      if (!msg || busy || resetting || readOnly) return null
       const reqId = ++reqRef.current
       const sentAttachments = attachments
       setMessages((prev) => [...prev, { role: 'user', text: msg, chip: opts?.chip }])
@@ -411,7 +415,7 @@ function AiAssistantInner({
         }
       }
     },
-    [input, busy, resetting, attachments, includeContext, routeHint, settings, refreshCredits]
+    [input, busy, resetting, readOnly, attachments, includeContext, routeHint, settings, refreshCredits]
   )
 
   // ── Action runs (storyboard card dropdown) ─────────────────────────────
@@ -421,6 +425,7 @@ function AiAssistantInner({
       stopSpeaking()
       setSpeakingIdx(null)
       convIdRef.current = newConversationId()
+      setReadOnly(false)
       useHandlersRef.current.set(req.id, req.onUse)
       requestsRef.current.set(req.id, req)
       setOpen(true)
@@ -492,6 +497,7 @@ function AiAssistantInner({
   // ── Conversations ──────────────────────────────────────────────────────
   async function newChat() {
     if (busy || resetting) return
+    setReadOnly(false)
     reqRef.current++
     stopSpeaking()
     setSpeakingIdx(null)
@@ -520,6 +526,8 @@ function AiAssistantInner({
     skipPersistRef.current = true
     convIdRef.current = conv.id
     setMessages(conv.messages)
+    setReadOnly(true)
+    setNotice('This is an archived chat, so it’s read-only. Start a new chat to continue.')
     setView('chat')
   }
 
@@ -1054,9 +1062,9 @@ function AiAssistantInner({
                   onChange={handleTextareaChange}
                   onKeyDown={handleKeyDown}
                   rows={1}
-                  disabled={busy || resetting}
+                  disabled={busy || resetting || readOnly}
                   aria-label="Message Sam"
-                  placeholder="Sam here – what do you want to do?..."
+                  placeholder={readOnly ? 'Archived chat – start a new chat to continue' : 'Sam here – what do you want to do?...'}
                   className="w-full resize-none bg-transparent outline-none placeholder:italic disabled:opacity-60"
                   style={{
                     padding: 'var(--life-space-025, 2px) var(--life-space-100, 8px)',
