@@ -276,8 +276,14 @@ export default function AiAssistant({
           id,
           title: existing?.title ?? conversationTitle(messages),
           updatedAt: Date.now(),
-          // The Use-suggestion handler only lives for this session.
-          messages: messages.map((m) => (m.suggestion ? { ...m, suggestion: false } : m)),
+          // The Use-suggestion handler and action request only live for this session.
+          // actionIds restart on every mount and would collide, so drop them and
+          // keep `fromAction` so restored replies don't offer a retry.
+          messages: messages.map((m) => {
+            if (!m.actionId) return m
+            const { actionId: _actionId, ...rest } = m
+            return { ...rest, suggestion: false, fromAction: true }
+          }),
         },
         ...prev.filter((c) => c.id !== id),
       ]
@@ -839,6 +845,8 @@ export default function AiAssistant({
                       <button type="button" onClick={() => void copyReply(i, msg.text)} aria-label="Copy" title="Copy" className={replyBtn}>
                         {copiedIdx === i ? <Check className="h-5 w-5" strokeWidth={2} /> : <Copy className="h-5 w-5" strokeWidth={1.75} />}
                       </button>
+                      {/* Action replies can only be retried while their original request is alive. */}
+                      {!(msg.fromAction && !(msg.actionId && requestsRef.current.has(msg.actionId))) && (
                       <div className="relative" data-sam-more>
                         <button
                           type="button"
@@ -875,6 +883,7 @@ export default function AiAssistant({
                           </div>
                         )}
                       </div>
+                      )}
                     </div>
                   )}
 

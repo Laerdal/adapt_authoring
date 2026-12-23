@@ -37,6 +37,8 @@ export interface SamMessage {
   suggestion?: boolean
   /** Links a suggestion reply to its "Use suggestion" handler for this session. */
   actionId?: string
+  /** Reply came from an action run; set on saved history where actionId is stripped. */
+  fromAction?: boolean
   feedback?: 'up' | 'down'
 }
 
