@@ -623,7 +623,7 @@ function MenuAccordion({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="life-accordion-trigger group !min-h-[64px] !px-5"
+        className="life-accordion-trigger group !min-h-[64px] !px-5 !py-2.5"
       >
         <div>
           <div className="text-sm font-bold text-current flex items-center gap-1.5">{title}{hint ? <InfoIcon label={title} hint={hint} /> : null}</div>
