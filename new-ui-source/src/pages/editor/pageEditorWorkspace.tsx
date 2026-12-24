@@ -3399,6 +3399,8 @@ interface CourseEditorProps {
   initialTheme?: string;
   initialMenu?: string;
   initialPageId?: string;
+  /** Optional deeper selection inside initialPageId (e.g. from the PWA export's "Go to issue"). */
+  initialSelection?: { articleId?: string; blockId?: string; componentId?: string };
   initialAiTopic?: string;
 }
 
@@ -3409,6 +3411,7 @@ export default function CourseEditor({
   initialTheme = "LIFE Theme",
   initialMenu = "LIFE Menu",
   initialPageId,
+  initialSelection,
   initialAiTopic,
 }: CourseEditorProps) {
   const { user } = useAuth();
@@ -4177,9 +4180,9 @@ export default function CourseEditor({
 
   useEffect(() => {
     void loadStructureFromDatabase(
-      initialPageId ? { pageId: initialPageId } : undefined
+      initialPageId ? { pageId: initialPageId, ...initialSelection } : undefined
     );
-  }, [initialPageId, loadStructureFromDatabase]);
+  }, [initialPageId, initialSelection, loadStructureFromDatabase]);
 
   // Course-level Navigation Footer button settings (the "parent" values the
   // Topic-level `_enableOverride`/`btnText` fields inherit from when empty —
@@ -14511,7 +14514,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
         />
 
         {pwaExport.state.phase && (
-          <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} />
+          <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} onGoToIssue={(target) => { pwaExport.close(); if (target.articleId) sectionCollapse.expandForArticle(target.pageId, target.articleId); /* a collapsed section hides the target even when the selection ids are unchanged */ void loadStructureFromDatabase({ pageId: target.pageId, articleId: target.articleId, blockId: target.blockId, componentId: target.componentId }); }} />
         )}
 
         {publishDialogPhase && (
