@@ -742,7 +742,7 @@ export function CourseOverviewPage({
         </div>
 
         {/* Course Image */}
-        <div>
+        <div style={{ marginTop: -10 }}>
           {renderFieldLabel("Course Image", ["heroImage"])}
           <div
             role="button"
