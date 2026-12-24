@@ -1396,15 +1396,17 @@ export function MenuPage({
                 <div className="text-[13px] font-bold text-[var(--life-base-black)] inline-flex items-center gap-1.5">{getSchemaLabel(menuHeaderMinSchema, "Menu header minimum height")}<InfoIcon label="Menu header minimum height" hint="Set a minimum height when the menu header needs additional space, such as to prevent a background image from being cropped." /></div>
                 {(["xlarge", "large", "medium", "small"] as BreakpointKey[]).map((bp) => (
                   <div key={bp} className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between min-h-[18px]">
                       <label className="text-[13px] text-[var(--life-base-black)]">_{bp}</label>
-                      <button
-                        type="button"
-                        onClick={() => set("headerMinHeight", { ...config.headerMinHeight, [bp]: "" })}
-                        className="text-xs text-[var(--life-primary-500)] hover:text-[var(--life-primary-700)] cursor-pointer"
-                      >
-                        Reset
-                      </button>
+                      {String(config.headerMinHeight[bp] ?? "").trim() !== "" && (
+                        <button
+                          type="button"
+                          onClick={() => set("headerMinHeight", { ...config.headerMinHeight, [bp]: "" })}
+                          className="text-xs text-[var(--life-primary-500)] hover:text-[var(--life-primary-700)] cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
                     </div>
                     <input
                       type="number"
