@@ -40,6 +40,7 @@ import {
   type MediaData,
 } from "@/components/storyboard/mediaMapping";
 import { resolveAdaptComponent } from "./componentMapping";
+import { buildFormItems } from "./formItems";
 
 // sbPlaceholder blocks store the human label; map it back to the storyboard
 // kind so it can be resolved to a component (or reported unsupported).
@@ -534,53 +535,8 @@ export function parseDocToTree(doc: unknown[], resolveExisting: (id: string) => 
         comp.assetId = asset?.assetId;
       } else if (kind === "laerdalForm") {
         // laerdal-form `_items[]` mirrors the sbComponent form-field editor.
-        // Backend accepts these `_inputType` values:
-        // text|textarea|email|url|range|hidden|tel|options|number.
-        const inputTypeFor = (ctl: string): string => {
-          switch ((ctl || "").toLowerCase()) {
-            case "multi-line text":
-              return "textarea";
-            case "number":
-              return "number";
-            case "dropdown":
-              return "options";
-            case "checkbox":
-              // No boolean type on the backend; render as a single-option
-              // multi-select so the field persists and validates.
-              return "options";
-            case "single-line text":
-            default:
-              return "text";
-          }
-        };
-        const slugify = (s: string, i: number) =>
-          (s || `field-${i + 1}`)
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-+|-+$/g, "") || `field-${i + 1}`;
-        const items = (data.fields || []).map((f, i) => {
-          const _inputType = inputTypeFor(f.control || "");
-          const item: Record<string, unknown> = {
-            _inputType,
-            _label: f.label || "",
-            _name: slugify(f.label || "", i),
-            _isRequired: !!f.mandatory,
-          };
-          // The installed adapt-laerdal-form schema nests placeholder/options
-          // per input type (`_inputTypeText._placeholder`, `_inputTypeChoice.
-          // options`, etc.) rather than on the item itself — a flat
-          // `_placeholder`/`options` here lands nowhere the real component (or
-          // its Page Editor / course renderer) ever reads.
-          if (_inputType === "text") item._inputTypeText = { _placeholder: f.placeholder || "" };
-          else if (_inputType === "textarea") item._inputTypeTextArea = { _placeholder: f.placeholder || "" };
-          else if (_inputType === "number") item._inputTypeNumber = { _placeholder: f.placeholder || "" };
-          else if (_inputType === "options") {
-            item._inputTypeChoice = {
-              options: (f.control || "").toLowerCase() === "checkbox" ? [{ label: f.placeholder || "Yes" }] : [],
-            };
-          }
-          return item;
-        });
+        // Shared with the Save path (formItems.ts) so both build the same fields.
+        const items = buildFormItems(data.fields);
         comp.assessmentPatch = { _items: items };
       }
     } else if (type === "sbAssessment") {
@@ -652,12 +608,11 @@ export function parseDocToTree(doc: unknown[], resolveExisting: (id: string) => 
   return topics;
 }
 
-// Each Adapt block holds exactly one component (this used to pack up to 2
-// components into one Content Group block, which also forced the
-// "left"/"right" half-width layout below — a component should get the block's
-// full width). If the author put more components under one Content Group
-// (H3), split them across additional blocks — each a Content Group Heading
-// carrying the same title — one per block. The first chunk keeps the
+// Each Adapt block holds up to MAX_COMPONENTS_PER_BLOCK (2) components — two
+// sit side by side at half width (left/right), one fills the block. If the
+// author put more components under one Content Group (H3), split them across
+// additional blocks — each a Content Group Heading carrying the same title —
+// two per block. The first chunk keeps the
 // original group (its source/existing id).
 //
 // Overflow chunks used to be UNCONDITIONALLY synthetic (no existingId), which
@@ -674,7 +629,27 @@ export function parseDocToTree(doc: unknown[], resolveExisting: (id: string) => 
 // insert time (BlockNoteStoryboardEditor.tsx) instead of silently letting the
 // author exceed it in the document and only finding out the hierarchy
 // changed once generation splits it — single source of truth for both.
-export const MAX_COMPONENTS_PER_BLOCK = 1;
+// A Content Group holds up to two components, shown side by side at half width
+// (left / right); a single component takes the block's full width.
+export const MAX_COMPONENTS_PER_BLOCK = 2;
+
+/** True for an image/video/audio card with nothing chosen yet. */
+export function isEmptyMediaCard(c: Pick<GenComponent, "pendingKind" | "pendingImage" | "pendingMedia">): boolean {
+  if (c.pendingKind === "image") return !c.pendingImage?.link;
+  if (c.pendingKind === "video" || c.pendingKind === "audio") {
+    const m = c.pendingMedia;
+    return !(
+      m?.asset?.link ||
+      m?.poster?.link ||
+      m?.transcriptText?.trim() ||
+      m?.transcriptSource?.trim() ||
+      m?.captionsSource?.trim() ||
+      m?.descriptionsSource?.trim() ||
+      m?.chaptersSource?.trim()
+    );
+  }
+  return false;
+}
 
 export function enforceMaxComponentsPerBlock(topics: GenTopic[], existingBlocks: ContentNode[] = []): void {
   const explicitlyEmittedGroupIds = new Set(
@@ -951,6 +926,12 @@ export async function generateStoryboardCourse(
   // ACTUAL resolved Adapt `_component`. Called for both new and existing nodes.
   const buildPatchFor = (c: GenComponent, component: string): void => {
     if (!c.pendingKind) return;
+    // A NEW component the author left empty keeps the component's own schema
+    // defaults (e.g. the placeholder picture a Graphic gets in the Page
+    // Editor) instead of having them overwritten with blank fields.
+    // Existing components still write what the card says, so an author can
+    // deliberately clear a picture.
+    if (!c.existingId && isEmptyMediaCard(c)) return;
     if (c.pendingKind === "image") {
       c.mediaPatch = component === "graphic" ? buildGraphicField(c.pendingImage) : buildImageAsMedia(c.pendingImage);
       return;
@@ -1045,10 +1026,10 @@ export async function generateStoryboardCourse(
         for (let ci = 0; ci < g.components.length; ci += 1) {
           const c = g.components[ci];
           const bodyHtml = bodyHtmlOf(c);
-          // Every Content Group (block) holds exactly one component
-          // (`enforceMaxComponentsPerBlock` guarantees it) — always the
-          // block's full width, since there's nothing to sit beside it.
-          const layout: "full" | "left" | "right" = "full";
+          // A Content Group (block) holds one or two components
+          // (`enforceMaxComponentsPerBlock` guarantees it): one fills the
+          // block's width, two sit side by side at half width.
+          const layout: "full" | "left" | "right" = g.components.length === 2 ? (ci === 0 ? "left" : "right") : "full";
           // Resolve the storyboard kind → installed Adapt component (source of
           // truth). null = unsupported (NO text fallback).
           const resolvedType = getType(c.componentKey);

@@ -42,6 +42,10 @@
       "type": "string",
       "default": "{}"
     },
+    "_generatedBaseline": {
+      "type": "string",
+      "default": ""
+    },
     "_shareWithUsers": {
       "type": "array",
       "items": {

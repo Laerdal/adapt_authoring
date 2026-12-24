@@ -32,6 +32,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^4.2.1",
     "eslint": "^9",
+    "jsdom": "^25.0.1",
     "tailwindcss": "^4",
     "terser": "^5.48.0",
     "typescript": "^5",
