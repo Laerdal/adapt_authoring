@@ -306,7 +306,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
           </React.Fragment>
         ))}
         {components.length < 2 && (
-          <div className="ml-1"><AddLink label={`Add ${labels.component}`} onClick={() => props.onAddComponent(blockId)} /></div>
+          <div className="ml-1 py-2"><AddLink label={`Add ${labels.component}`} onClick={() => props.onAddComponent(blockId)} /></div>
         )}
       </div>
     );
@@ -321,7 +321,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
             {isOpen(cg.id) && renderComponents(cg.components, cg.id)}
           </div>
         ))}
-        <div className="ml-1"><AddLink label={`Add ${labels.contentGroup}`} onClick={() => props.onAddContentGroup(sectionId)} /></div>
+        <div className="ml-1 py-2"><AddLink label={`Add ${labels.contentGroup}`} onClick={() => props.onAddContentGroup(sectionId)} /></div>
       </div>
     );
   }
@@ -335,7 +335,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
             {isOpen(sec.id) && renderContentGroups(sec.contentGroups, sec.id)}
           </div>
         ))}
-        <div className="ml-1"><AddLink label={`Add ${labels.section}`} onClick={() => props.onAddSection(topicId)} /></div>
+        <div className="ml-1 py-2"><AddLink label={`Add ${labels.section}`} onClick={() => props.onAddSection(topicId)} /></div>
       </div>
     );
   }
@@ -356,7 +356,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
         {isOpen(mod.id) && (
           <div className={indent}>
             {renderChildren(mod.id, mod.modules, mod.topics, 'module')}
-            <div className="ml-1 flex items-center gap-3">
+            <div className="ml-1 py-2 flex items-center gap-3">
               <AddLink label={`Add ${labels.topic}`} onClick={() => props.onAddTopic(mod.id)} />
               <AddLink label="Add Sub-Module" onClick={() => props.onAddSubModule(mod.id)} />
             </div>
