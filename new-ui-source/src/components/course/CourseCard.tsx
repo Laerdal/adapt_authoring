@@ -111,7 +111,7 @@ export default function CourseCard({
   }
 
   const thumbnailStyle = imageUrl
-    ? { backgroundImage: `url(${imageUrl})`, backgroundSize: "cover", backgroundPosition: "center" }
+    ? { backgroundImage: `url(${imageUrl})`, backgroundSize: "contain", backgroundRepeat: "no-repeat", backgroundPosition: "center", backgroundColor: "var(--life-neutral-100)" }
     : { background: "linear-gradient(135deg, #2d6fa8 0%, #3498a0 60%, #4db0b8 100%)" };
 
   const placeholderIcon = (
