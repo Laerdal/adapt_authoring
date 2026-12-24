@@ -1392,7 +1392,7 @@ export function MenuPage({
               <AssetPickerCard label="_large" value={config.headerImageSrc.large} resolveUrl={resolveAssetPreviewUrl} onPickAsset={() => setAssetPickerTarget({ scope: "headerImage", bp: "large" })} onPickExternal={() => setExternalAssetTarget({ scope: "headerImage", bp: "large" })} onClear={() => applyAssetValue({ scope: "headerImage", bp: "large" }, "")} />
               <AssetPickerCard label="_medium" value={config.headerImageSrc.medium} resolveUrl={resolveAssetPreviewUrl} onPickAsset={() => setAssetPickerTarget({ scope: "headerImage", bp: "medium" })} onPickExternal={() => setExternalAssetTarget({ scope: "headerImage", bp: "medium" })} onClear={() => applyAssetValue({ scope: "headerImage", bp: "medium" }, "")} />
               <AssetPickerCard label="_small" value={config.headerImageSrc.small} resolveUrl={resolveAssetPreviewUrl} onPickAsset={() => setAssetPickerTarget({ scope: "headerImage", bp: "small" })} onPickExternal={() => setExternalAssetTarget({ scope: "headerImage", bp: "small" })} onClear={() => applyAssetValue({ scope: "headerImage", bp: "small" }, "")} />
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3 mt-1">
                 <div className="text-[13px] font-bold text-[var(--life-base-black)] inline-flex items-center gap-1.5">{getSchemaLabel(menuHeaderMinSchema, "Menu header minimum height")}<InfoIcon label="Menu header minimum height" hint="Set a minimum height when the menu header needs additional space, such as to prevent a background image from being cropped." /></div>
                 {(["xlarge", "large", "medium", "small"] as BreakpointKey[]).map((bp) => (
                   <div key={bp} className="flex flex-col gap-1.5">
