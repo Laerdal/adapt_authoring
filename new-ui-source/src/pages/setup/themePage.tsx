@@ -2641,7 +2641,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
           >
             <div className="space-y-5">
               <p className="text-xs text-[var(--life-neutral-600)] leading-relaxed" >
-                Content Groups - Adjust the spacing above and below the content group: Double, Standard, Half, or Remove.
+                Adjust the spacing above and below the content group: Double, Standard, Half, or Remove.
               </p>
               <div>
                 <InfoFieldLabel
@@ -2818,7 +2818,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
           <div className="space-y-5">
             <p className="text-xs text-[var(--life-neutral-600)] leading-relaxed">
               These settings allow you to attach classes when content is within the browser viewport.
-              Supported classes include fade-in, fade-in-left, fade-in-right, fade-in-top, fade-in-bottom, and Smooth Entrance.
+              Supported classes include fade-in, fade-in-left, fade-in-right, fade-in-top, fade-in-bottom, fade-out and Smooth Entrance.
               {" "}A configured local class uses that item's settings; an empty local class uses the course defaults.
               {" "}Use 1-100 for an explicit viewport percentage; the current framework treats 0 as 33%.
             </p>

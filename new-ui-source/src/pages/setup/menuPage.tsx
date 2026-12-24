@@ -623,7 +623,7 @@ function MenuAccordion({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="life-accordion-trigger group !min-h-[64px] !px-5"
+        className="life-accordion-trigger group !min-h-[64px] !px-5 !py-2.5"
       >
         <div>
           <div className="text-sm font-bold text-current flex items-center gap-1.5">{title}{hint ? <InfoIcon label={title} hint={hint} /> : null}</div>
@@ -1322,9 +1322,9 @@ export function MenuPage({
 
           <div className="mb-7">
             <div className="flex gap-3.5">
-              <StyleCard id="life" selected={config.menuStyle === "life"} onSelect={() => set("menuStyle", "life")} label="LIFE Menu" description="A structured sidebar navigation following the LIFE design standard. Ideal for multi-module courses with a persistent left rail." />
-              <StyleCard id="overview" selected={config.menuStyle === "overview"} onSelect={() => set("menuStyle", "overview")} label="Overview Menu" description="A list-based overview of all course sections with progress indicators. Great for learners who want a clear sense of where they are." />
-              <StyleCard id="box" selected={config.menuStyle === "box"} onSelect={() => set("menuStyle", "box")} label="Box Menu" description="A visual tile grid where each module is a distinct coloured card. Best for shorter courses or tile-based navigation experiences." />
+              <StyleCard id="life" selected={config.menuStyle === "life"} onSelect={() => set("menuStyle", "life")} label="LIFE Menu" description="Menu choices appear as a vertical list, with one row per choice following the LIFE design standards. Ideal for courses where the topic order should be easy to scan. Supports a title, an image, a short description, a duration, a progress indicator." />
+              <StyleCard id="overview" selected={config.menuStyle === "overview"} onSelect={() => set("menuStyle", "overview")} label="Overview Menu" description="Menu choices appear in an outlined grid, and Overview Menu is based on Box Menu. Learners click anywhere on a menu item to open its submenu or content page, rather than using a separate View button." />
+              <StyleCard id="box" selected={config.menuStyle === "box"} onSelect={() => set("menuStyle", "box")} label="Box Menu" description="Menu choices appear as boxes arranged in a grid. Each choice can take learners to a submenu or to one or more content pages. By default, each box shows a title, an image, a short description, a duration, a progress indicator, and a View button." />
             </div>
           </div>
 
@@ -1392,19 +1392,21 @@ export function MenuPage({
               <AssetPickerCard label="_large" value={config.headerImageSrc.large} resolveUrl={resolveAssetPreviewUrl} onPickAsset={() => setAssetPickerTarget({ scope: "headerImage", bp: "large" })} onPickExternal={() => setExternalAssetTarget({ scope: "headerImage", bp: "large" })} onClear={() => applyAssetValue({ scope: "headerImage", bp: "large" }, "")} />
               <AssetPickerCard label="_medium" value={config.headerImageSrc.medium} resolveUrl={resolveAssetPreviewUrl} onPickAsset={() => setAssetPickerTarget({ scope: "headerImage", bp: "medium" })} onPickExternal={() => setExternalAssetTarget({ scope: "headerImage", bp: "medium" })} onClear={() => applyAssetValue({ scope: "headerImage", bp: "medium" }, "")} />
               <AssetPickerCard label="_small" value={config.headerImageSrc.small} resolveUrl={resolveAssetPreviewUrl} onPickAsset={() => setAssetPickerTarget({ scope: "headerImage", bp: "small" })} onPickExternal={() => setExternalAssetTarget({ scope: "headerImage", bp: "small" })} onClear={() => applyAssetValue({ scope: "headerImage", bp: "small" }, "")} />
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3 mt-1">
                 <div className="text-[13px] font-bold text-[var(--life-base-black)] inline-flex items-center gap-1.5">{getSchemaLabel(menuHeaderMinSchema, "Menu header minimum height")}<InfoIcon label="Menu header minimum height" hint="Set a minimum height when the menu header needs additional space, such as to prevent a background image from being cropped." /></div>
                 {(["xlarge", "large", "medium", "small"] as BreakpointKey[]).map((bp) => (
                   <div key={bp} className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between min-h-[18px]">
                       <label className="text-[13px] text-[var(--life-base-black)]">_{bp}</label>
-                      <button
-                        type="button"
-                        onClick={() => set("headerMinHeight", { ...config.headerMinHeight, [bp]: "" })}
-                        className="text-xs text-[var(--life-primary-500)] hover:text-[var(--life-primary-700)] cursor-pointer"
-                      >
-                        Reset
-                      </button>
+                      {String(config.headerMinHeight[bp] ?? "").trim() !== "" && (
+                        <button
+                          type="button"
+                          onClick={() => set("headerMinHeight", { ...config.headerMinHeight, [bp]: "" })}
+                          className="text-xs text-[var(--life-primary-500)] hover:text-[var(--life-primary-700)] cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
                     </div>
                     <input
                       type="number"

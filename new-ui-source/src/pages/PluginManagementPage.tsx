@@ -326,7 +326,7 @@ export default function PluginManagementPage() {
       const matchesCategory = filter === "all" || plugin.category === filter;
       const matchesSearch = !term || plugin.name.toLowerCase().includes(term) || plugin.description.toLowerCase().includes(term);
       return matchesCategory && matchesSearch;
-    });
+    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
   }, [filter, plugins, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -401,10 +401,10 @@ export default function PluginManagementPage() {
                 <tr>
                   <th scope="col" className="w-[20%]">Name</th>
                   <th scope="col" className="w-[35%]">Description</th>
-                  <th scope="col" className="w-[10%]">Version</th>
+                  <th scope="col" className="w-[10%] !text-center">Version</th>
                   <th scope="col" className="w-[10%] !text-center">Enabled</th>
                   <th scope="col" className="w-[15%] !text-center !whitespace-normal leading-tight">Add to new courses by default?</th>
-                  <th scope="col" className="w-[10%] !text-right">Action</th>
+                  <th scope="col" className="w-[10%] !text-center">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -424,13 +424,13 @@ export default function PluginManagementPage() {
                         <p className="truncate" title={plugin.description}>{plugin.description || "-"}</p>
                         {plugin.homepage && <a href={plugin.homepage} target="_blank" rel="noreferrer" className="text-xs text-[var(--life-primary-600)] hover:underline">Visit plugin homepage</a>}
                       </td>
-                      <td className="font-mono text-xs text-[var(--life-neutral-600)]">{plugin.version || "-"}</td>
+                      <td className="text-center font-mono text-xs text-[var(--life-neutral-600)]">{plugin.version || "-"}</td>
                       <td className="text-center"><TableCheckbox checked={plugin.status === "Enabled"} disabled={plugin.isDeprecated} label={`${plugin.status === "Enabled" ? "Disable" : "Enable"} ${plugin.name}`} onChange={() => void toggleEnabled(plugin)} /></td>
                       <td className="text-center">
                         {plugin.category === "extensions" ?<TableCheckbox checked={plugin.isAddedByDefault} disabled={plugin.isDeprecated} label={`${plugin.isAddedByDefault ? "Do not add" : "Add"} ${plugin.name} to new courses by default`} onChange={() => void toggleAddedByDefault(plugin)} /> : <span className="text-[var(--life-neutral-300)]">-</span>}
                       </td>
                       <td>
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center justify-center gap-1">
                           {updateAction(plugin)}
                           <button type="button" data-tooltip="Delete plugin" aria-label={`Delete ${plugin.name}`} onClick={() => void requestDelete(plugin)} className="life-icon-btn life-icon-btn--sm life-icon-btn--critical life-tooltip--end"><Trash2 size={15} aria-hidden="true" /></button>
                         </div>

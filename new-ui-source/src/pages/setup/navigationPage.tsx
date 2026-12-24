@@ -216,7 +216,6 @@ const ICON = {
   previous: <EditorMaskIcon file="back-icon.svg" className="block w-[16px] h-[16px] shrink-0 bg-current" />,
   next: <EditorMaskIcon file="next-icon.svg" className="block w-[16px] h-[16px] shrink-0 bg-current" />,
   up: <EditorMaskIcon file="up-icon.svg" className="block w-[16px] h-[16px] shrink-0 bg-current" />,
-  custom: <EditorMaskIcon file="custom-icon.svg" className="block w-[16px] h-[16px] shrink-0 bg-current" />,
   close: <EditorMaskIcon file="close-icon.svg" className="block w-[16px] h-[16px] shrink-0 bg-current" />,
 } as const;
 
@@ -226,7 +225,7 @@ const FOOTER_BUTTONS_DISPLAY: { key: NavFooterButtonKey; label: string; icon: Re
   { key: "_next",     label: "Next",     icon: ICON.next },
   { key: "_up",       label: "Up",       icon: ICON.up },
   { key: "_close",    label: "Close",    icon: ICON.close },
-  { key: "_custom",   label: "Custom",   icon: ICON.custom },
+  { key: "_custom",   label: "Custom",   icon: null },
 ];
 
 // A single footer-button row with a checkbox + icon + editable text field.
@@ -261,7 +260,7 @@ function FooterButtonRow({
           <polyline points="20 6 9 17 4 12" />
         </svg>
       </button>
-      <span className={`shrink-0 ${checked ? "text-[var(--life-primary-500)]" : "text-[var(--life-neutral-400)]"}`}>{icon}</span>
+      {icon ? <span className={`shrink-0 ${checked ? "text-[var(--life-primary-500)]" : "text-[var(--life-neutral-400)]"}`}>{icon}</span> : null}
       <input
         type="text"
         value={value}
@@ -786,7 +785,7 @@ export function NavigationPage({
                     </div>
                     <NavTextInput label="Footer text" hint={getSchemaHint(getSchemaNode(navigationFooterSchema, "_footerText", "text"))} value={s.navFooter.footerText} onChange={(v) => setNavFooter({ footerText: v })} placeholder="Footer text" />
                     <p className="text-[11px] text-[var(--life-neutral-300)] leading-snug">
-                      Navigation Footer settings at the course level; can be overridden at the topic/page level, if required.
+                      Navigation footer settings apply to the entire course and can be overridden at the topic or page level. You can keep the default button labels or edit them here. If you select Custom, enter the text you want learners to see on the button.
                     </p>
 
                     <div className="flex flex-col gap-2">
