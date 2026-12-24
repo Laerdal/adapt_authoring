@@ -65,6 +65,8 @@ import SamaritanWorkspace from '../samaritan/SamaritanWorkspace';
 import CommentPopover from './CommentPopover';
 import ShareForReviewDialog from './ShareForReviewDialog';
 import { storyboardActions, type AiAssistRequest, type CommentRequest } from './storyboardActions';
+import AiAssistant, { type SamActionRequest } from '../common/AiAssistant';
+import { storyboardAi } from '@/api/ai';
 
 const EMPTY_SUMMARY: StoryboardSummary = {
   topics: 0,
@@ -209,6 +211,11 @@ export default function StoryboardWorkspace({
   // header actions via the storyboardActions channel — NOT from Add Content.
   const [aiConfig, setAiConfig] = useState<AiAssistRequest | null>(null);
   const [commentConfig, setCommentConfig] = useState<CommentRequest | null>(null);
+  // Sam AI dropdown on a card → runs in the floating Sam panel.
+  const [samRequest, setSamRequest] = useState<SamActionRequest | null>(null);
+  const courseTitleRef = useRef('');
+  courseTitleRef.current = resolvedCourseTitle;
+  const samRunSeq = useRef(0);
   const [shareOpen, setShareOpen] = useState(false);
   const [importPreview, setImportPreview] = useState<PendingImport | null>(null);
 
@@ -218,6 +225,20 @@ export default function StoryboardWorkspace({
       storyboardActions.register({
         openAi: (req) => setAiConfig(req),
         openComment: (req) => setCommentConfig(req),
+        openSam: (req) =>
+          setSamRequest({
+            id: `sam-run-${++samRunSeq.current}`,
+            label: req.label,
+            run: () =>
+              req.text.trim()
+                ? storyboardAi(req.action, req.text, courseTitleRef.current || undefined)
+                : Promise.reject(new Error('There’s no content in this component yet. Add some text, then try again.')),
+            onUse: (text) => {
+              req.onUse(text);
+              setToast('Sam’s suggestion was added to the component. Save to persist it.');
+              setTimeout(() => setToast(undefined), 2600);
+            },
+          }),
       }),
     []
   );
@@ -1002,6 +1023,8 @@ export default function StoryboardWorkspace({
           onClose={() => setCommentConfig(null)}
         />
       )}
+
+      <AiAssistant context="Storyboard" request={samRequest} />
 
       {toast && (
         <div

@@ -454,16 +454,26 @@ export default function SamaritanWorkspace({
       </div>
 
       {turns.length === 0 ? (
-        <div className="flex-1 overflow-y-auto px-3.5 pt-5 pb-4">
-          <div className="flex flex-col items-center gap-2.5 text-center bg-[#eaf3fa] rounded-xl px-4 pt-5 pb-4.5 mb-5">
-            <div className="w-11 h-11 rounded-full bg-[#2d6fa8] flex items-center justify-center">
-              <HeartIcon size={22} inverted />
-            </div>
-            <p className="font-bold text-sm text-[#111827]">Hi, I'm Samaritan</p>
-            <p className="text-xs text-[#6b7280] leading-relaxed">
-              Your AI course co-author. I can review content, regenerate sections, add components and fill gaps &mdash; all in context.
-            </p>
-          </div>
+        <div
+          className="flex-1 overflow-y-auto"
+          style={{
+            padding:
+              "var(--life-space-400, 32px) var(--life-space-300, 24px) var(--life-space-200, 16px)",
+          }}
+        >
+          {/* Greeting — Figma "Adapt 2026" node 1979:2554 */}
+          <p
+            className="mb-4"
+            style={{
+              fontFamily: "var(--life-font-family, Lato, sans-serif)",
+              fontSize: "var(--life-font-ui-font-size-xs, 14px)",
+              lineHeight: "var(--life-font-ui-line-height-md, 24px)",
+              color: "var(--life-color-text-default, #1a1a1a)",
+              wordBreak: "break-word",
+            }}
+          >
+            Hi, I’m Sam. What are you working on?
+          </p>
 
           <p className="text-xs font-bold text-[#111827] uppercase tracking-wide mb-2">What would you like to do?</p>
           <div className="flex flex-col gap-1.5 mb-4">

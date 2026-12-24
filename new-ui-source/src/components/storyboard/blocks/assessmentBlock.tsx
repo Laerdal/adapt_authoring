@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { RefreshCw, Pencil, Trash2, Check, Plus, AlertTriangle, MessageSquare, FolderOpen, Image as ImageIcon } from 'lucide-react';
-import { storyboardActions } from '../storyboardActions';
+import { SAM_STORYBOARD_ACTIONS, storyboardActions, type SamStoryboardAction } from '../storyboardActions';
 import { resolveCommentAnchor } from '../commentAnchor';
 import { safePreviewSrc } from '../mediaMapping';
 import { createReactBlockSpec } from '@blocknote/react';
@@ -16,7 +16,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { BasicRichTextEditor } from '@/components/common';
 import { sanitizeEditorHtml } from '@/components/common/BasicRichTextEditor';
 import { CheckboxIndicator } from '@/components/common/Checkbox';
-import SamaritanIcon from '../SamaritanIcon';
+import SamAiButton from '../SamAiButton';
 import {
   defaultAssessmentData,
   emptyFeedback,
@@ -513,11 +513,13 @@ export const assessmentBlock = createReactBlockSpec(
       // the question with no confirmation, indistinguishable from "clicking
       // the component generates unintended text"). Matches componentBlock.tsx's
       // AI wiring: Replace overwrites the question, Insert appends to it.
-      const openAi = () => {
-        storyboardActions.openAi({
-          initialText: plainText(model.question || title || LABELS[kind]),
-          onReplace: (text) => update({ ...model, question: text }),
-          onInsert: (text) => update({ ...model, question: model.question ? `${model.question}\n\n${text}` : text }),
+      const openSam = (action: SamStoryboardAction) => {
+        storyboardActions.openSam({
+          action,
+          label: SAM_STORYBOARD_ACTIONS.find((a) => a.action === action)?.label ?? action,
+          text: plainText(model.question || title || LABELS[kind]),
+          // "Use suggestion" moves the output into the question.
+          onUse: (text) => update({ ...model, question: text }),
         });
       };
 
@@ -706,9 +708,7 @@ export const assessmentBlock = createReactBlockSpec(
             <HeaderBtn onClick={() => update({ ...model, showTitle: !model.showTitle })} active={model.showTitle} title="Show the title to learners">
               <Check className="h-3 w-3" /> Show title
             </HeaderBtn>
-            <HeaderBtn onClick={openAi} title="Draft with AI">
-              <SamaritanIcon className="h-3 w-3" /> AI
-            </HeaderBtn>
+            <SamAiButton onSelect={openSam} />
             <HeaderBtn
               onClick={() => {
                 const anchor = resolveCommentAnchor(editor.document, block.id);
