@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { resolvePwaDownloadUrl, type PwaImpact, type PwaIssueTarget } from "../../api/pwaExport";
-import { buildReadinessIssues, type PwaExportState, type PwaReadinessIssue, type PwaStartInput, type PwaStepState } from "../../hooks/usePwaExport";
+import { buildReadinessIssues, readinessTotals, type PwaExportState, type PwaReadinessIssue, type PwaStartInput, type PwaStepState } from "../../hooks/usePwaExport";
 import { FOCUSABLE_SELECTOR, isFocusableInDialog, nextFocusIndex, tabLeavesDialog } from "../../helpers/focusTrap";
 import {
   PWA_APP_NAME_MAX,
@@ -159,6 +159,10 @@ export default function ExportPwaDialog({
   const warningIssues = issues.filter((i) => i.severity === "warning");
   const hasErrors = errorIssues.length > 0;
   const hasWarnings = warningIssues.length > 0;
+  // Complete counts from the server (its list is capped); the list may therefore be shorter than these.
+  const totals = readinessTotals(analysis, issues);
+  const finalIssues = useMemo(() => buildReadinessIssues(report), [report]);
+  const finalTotals = readinessTotals(report, finalIssues);
   const checking = phase === "analyzing";
   const checkFailed = phase === "analysis-error";
   const inputsLocked = phase === "running" || phase === "success" || phase === "error" || phase === "publish-error";
@@ -317,7 +321,7 @@ export default function ExportPwaDialog({
   else if (hasErrors)
     banner = {
       tone: "critical",
-      title: `Fix ${errorIssues.length} ${errorIssues.length === 1 ? "error" : "errors"} before publishing`,
+      title: `Fix ${totals.errors} ${totals.errors === 1 ? "error" : "errors"} before publishing`,
       body: "The course can't open in learner preview. Fix the issue, then run the check again.",
     };
   else if (hasWarnings) banner = { tone: "warning", title: "Ready with warnings", body: "The course can open offline. Some optional content still needs internet." };
@@ -536,10 +540,10 @@ export default function ExportPwaDialog({
                 {phase !== "analyzing" && !checkFailed && !inputsLocked && (
                   <div className="flex flex-wrap gap-2" aria-label="Issue counts">
                     <span className={`${PILL} bg-[var(--life-color-bg-surface-critical-subtle)] text-[var(--life-color-text-critical)]`}>
-                      {errorIssues.length} {errorIssues.length === 1 ? "error" : "errors"}
+                      {totals.errors} {totals.errors === 1 ? "error" : "errors"}
                     </span>
                     <span className={`${PILL} bg-[var(--life-color-bg-surface-warning-subtle)] text-[var(--life-color-text-default)]`}>
-                      {warningIssues.length} {warningIssues.length === 1 ? "warning" : "warnings"}
+                      {totals.warnings} {totals.warnings === 1 ? "warning" : "warnings"}
                     </span>
                   </div>
                 )}
@@ -549,6 +553,12 @@ export default function ExportPwaDialog({
                 <ul className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-0.5" aria-label="Readiness issues">
                   {issues.map(renderIssue)}
                 </ul>
+              )}
+
+              {phase === "review" && totals.truncated && (
+                <p className="text-xs text-[var(--life-color-text-muted)]" role="status" data-testid="pwa-issues-truncated">
+                  Showing the first {issues.length} of {totals.errors + totals.warnings} findings. Fix the ones shown and run the check again to see the rest.
+                </p>
               )}
 
               {phase === "review" && hasWarnings && !hasErrors && (
@@ -822,8 +832,8 @@ export default function ExportPwaDialog({
                         <Stat label="Assets downloaded" value={report.summary.downloaded} />
                         <Stat label="References rewritten" value={report.summary.rewrites} />
                         <Stat label="Not available offline" value={report.summary.notAvailableOffline} />
-                        <Stat label="Warnings" value={buildReadinessIssues(report).filter((i) => i.severity === "warning").length} />
-                        <Stat label="Errors" value={report.validation.errors.length} />
+                        <Stat label="Warnings" value={finalTotals.warnings} />
+                        <Stat label="Errors" value={finalTotals.errors} />
                       </div>
 
                       <section aria-label="Not available offline">
@@ -876,26 +886,50 @@ export default function ExportPwaDialog({
                         </section>
                       )}
 
-                      {report.validation.errors.length > 0 && (
-                        <section aria-label="Errors" className="rounded-[var(--radius-lg)] border border-[var(--life-critical-100)] bg-[var(--life-color-bg-surface-critical-subtle)] px-3 py-3">
-                          <h4 className="text-sm font-bold text-[var(--life-color-text-critical)] mb-1">Errors ({report.validation.errors.length})</h4>
-                          <ul className="list-disc pl-4 text-xs text-[var(--life-color-text-default)] space-y-0.5 max-h-32 overflow-y-auto">
-                            {report.validation.errors.map((message, i) => (
-                              <li key={i} className="break-all">{message}</li>
-                            ))}
-                          </ul>
-                        </section>
-                      )}
+                      {report.issues && report.issues.length > 0 ? (
+                        <>
+                          {finalIssues.some((i) => i.severity === "error") && (
+                            <section aria-label="Errors">
+                              <h4 className="text-sm font-bold text-[var(--life-color-text-critical)] mb-2">Errors ({finalTotals.errors})</h4>
+                              <ul className="flex flex-col gap-2 max-h-72 overflow-y-auto pr-0.5">{finalIssues.filter((i) => i.severity === "error").map(renderIssue)}</ul>
+                            </section>
+                          )}
+                          {finalIssues.some((i) => i.severity === "warning" && i.origin !== "offline") && (
+                            <section aria-label="Warnings">
+                              <h4 className="text-sm font-bold text-[var(--life-color-text-default)] mb-2">Other warnings</h4>
+                              <ul className="flex flex-col gap-2 max-h-72 overflow-y-auto pr-0.5">{finalIssues.filter((i) => i.severity === "warning" && i.origin !== "offline").map(renderIssue)}</ul>
+                            </section>
+                          )}
+                          {finalTotals.truncated && (
+                            <p className="text-xs text-[var(--life-color-text-muted)]" role="status">
+                              Showing the first {finalIssues.length} of {finalTotals.errors + finalTotals.warnings} findings.
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                        {report.validation.errors.length > 0 && (
+                          <section aria-label="Errors" className="rounded-[var(--radius-lg)] border border-[var(--life-critical-100)] bg-[var(--life-color-bg-surface-critical-subtle)] px-3 py-3">
+                            <h4 className="text-sm font-bold text-[var(--life-color-text-critical)] mb-1">Errors ({report.validation.errors.length})</h4>
+                            <ul className="list-disc pl-4 text-xs text-[var(--life-color-text-default)] space-y-0.5 max-h-32 overflow-y-auto">
+                              {report.validation.errors.map((message, i) => (
+                                <li key={i} className="break-all">{message}</li>
+                              ))}
+                            </ul>
+                          </section>
+                        )}
 
-                      {report.validation.warnings.length > 0 && (
-                        <section aria-label="Warnings" className="rounded-[var(--radius-lg)] border border-[var(--life-warning-100)] bg-[var(--life-color-bg-surface-warning-subtle)] px-3 py-3">
-                          <h4 className="text-sm font-bold text-[var(--life-color-text-default)] mb-1">Warnings ({report.validation.warnings.length})</h4>
-                          <ul className="list-disc pl-4 text-xs text-[var(--life-neutral-700)] space-y-0.5 max-h-32 overflow-y-auto">
-                            {report.validation.warnings.map((message, i) => (
-                              <li key={i} className="break-all">{message}</li>
-                            ))}
-                          </ul>
-                        </section>
+                        {report.validation.warnings.length > 0 && (
+                          <section aria-label="Warnings" className="rounded-[var(--radius-lg)] border border-[var(--life-warning-100)] bg-[var(--life-color-bg-surface-warning-subtle)] px-3 py-3">
+                            <h4 className="text-sm font-bold text-[var(--life-color-text-default)] mb-1">Warnings ({report.validation.warnings.length})</h4>
+                            <ul className="list-disc pl-4 text-xs text-[var(--life-neutral-700)] space-y-0.5 max-h-32 overflow-y-auto">
+                              {report.validation.warnings.map((message, i) => (
+                                <li key={i} className="break-all">{message}</li>
+                              ))}
+                            </ul>
+                          </section>
+                        )}
+                        </>
                       )}
                     </>
                   )}

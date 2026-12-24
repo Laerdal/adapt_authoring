@@ -37,6 +37,7 @@ import PublishMenuButton from "../components/publish/PublishMenuButton";
 import PublishCourseDialog, { type PublishCoursePhase } from "../components/publish/PublishCourseDialog";
 import ExportPwaDialog from "../components/publish/ExportPwaDialog";
 import { usePwaExport } from "../hooks/usePwaExport";
+import type { PwaIssueTarget } from "../api/pwaExport";
 import ExportDialog from "../components/common/ExportDialog";
 import ErrorDialog from "../components/common/ErrorDialog";
 import { AssetManagementWorkspace } from "./AssetManagementPage";
@@ -3017,6 +3018,16 @@ function CourseCreationCenterContent() {
     });
   }
 
+  /** PWA readiness "Go to issue": same editor state as openEditor (keeps the course title/theme/menu) plus the deeper selection. */
+  function openIssueInEditor(target: PwaIssueTarget) {
+    if (!courseId) return;
+    pwaExport.close();
+    window.sessionStorage.setItem(`setup:${courseId}:lastPageId`, target.pageId);
+    navigate(`/course/${courseId}`, {
+      state: { ...buildPageEditorState(target.pageId), articleId: target.articleId, blockId: target.blockId, componentId: target.componentId },
+    });
+  }
+
   function openPreview(startFromCurrentPage: boolean) {
     if (!courseId) return;
 
@@ -3271,7 +3282,7 @@ function CourseCreationCenterContent() {
         />
       )}
       {pwaExport.state.phase && (
-        <ExportPwaDialog state={pwaExport.state} courseTitle={title} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} onGoToIssue={(target) => { pwaExport.close(); navigate(`/course/${courseId}`, { state: { pageId: target.pageId, articleId: target.articleId, blockId: target.blockId, componentId: target.componentId } }); }} />
+        <ExportPwaDialog state={pwaExport.state} courseTitle={title} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} onGoToIssue={openIssueInEditor} />
       )}
       <AiAssistant context="Course Creation Center" suggestions={[
         'How do I set up my course structure?',

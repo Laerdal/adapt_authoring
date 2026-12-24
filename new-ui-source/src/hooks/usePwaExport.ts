@@ -70,6 +70,8 @@ export interface PwaReadinessIssue {
   detail?: string;
   /** Other places with the same problem. */
   more?: number;
+  /** Where the finding comes from: the checks (errors/warnings) or content not available offline. */
+  origin?: "validation" | "offline";
   /** Where the editor can take the author (errors show "Go to issue" when set). */
   target?: PwaIssueTarget;
 }
@@ -81,6 +83,7 @@ export function buildReadinessIssues(report: PwaReport | undefined): PwaReadines
     return report.issues.map(
       (i): PwaReadinessIssue => ({
         severity: i.severity,
+        origin: i.origin,
         title: i.title,
         location: i.location || undefined,
         suggestion: i.suggestion || undefined,
@@ -108,6 +111,18 @@ export function buildReadinessIssues(report: PwaReport | undefined): PwaReadines
     }),
   );
   return [...errors, ...warnings, ...offline];
+}
+
+/**
+ * Counts to show for a report: the server's complete totals when it sent them (its issue list is capped),
+ * otherwise what the list holds. `truncated` says the displayed list is shorter than the totals.
+ */
+export function readinessTotals(report: PwaReport | undefined, issues: PwaReadinessIssue[]): { errors: number; warnings: number; truncated: boolean } {
+  const listed = { errors: issues.filter((i) => i.severity === "error").length, warnings: issues.filter((i) => i.severity === "warning").length };
+  const totals = report?.issues && report.issues.length > 0 ? report.issueTotals : undefined;
+  const errors = Math.max(totals?.errors ?? 0, listed.errors);
+  const warnings = Math.max(totals?.warnings ?? 0, listed.warnings);
+  return { errors, warnings, truncated: errors + warnings > issues.length };
 }
 
 /** Message shown when the export itself found warnings that the readiness check did not show. */

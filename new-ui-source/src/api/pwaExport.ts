@@ -68,6 +68,8 @@ export interface PwaIssueTarget {
 export interface PwaReportIssue {
   severity: "error" | "warning";
   code: string;
+  /** "validation": errors/warnings of the checks; "offline": content that is not available offline. */
+  origin?: "validation" | "offline";
   title: string;
   /** Technical text of the underlying finding (shown folded away). */
   detail: string;
@@ -91,6 +93,9 @@ export interface PwaReport {
   validation: { errors: string[]; warnings: string[] };
   /** Friendly, located issues (errors first); when present the UI shows these instead of the raw lists above. */
   issues?: PwaReportIssue[];
+  /** Complete counts of everything found (the issues list is capped), and whether the list was cut. */
+  issueTotals?: { errors: number; warnings: number };
+  issuesTruncated?: boolean;
   /** Identity baked into the package (present on exports made by a recent server). */
   app?: { name: string; nameSource: string; icon: { source: string; mode: string } };
 }

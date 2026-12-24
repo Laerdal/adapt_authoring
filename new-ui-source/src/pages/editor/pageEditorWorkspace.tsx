@@ -14514,7 +14514,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
         />
 
         {pwaExport.state.phase && (
-          <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} onGoToIssue={(target) => { pwaExport.close(); void loadStructureFromDatabase({ pageId: target.pageId, articleId: target.articleId, blockId: target.blockId, componentId: target.componentId }); }} />
+          <ExportPwaDialog state={pwaExport.state} courseTitle={courseTitle} onConfirm={pwaExport.start} onClose={pwaExport.close} onRecheck={pwaExport.recheck} onAcknowledge={pwaExport.acknowledge} onRetryPublish={pwaExport.retryPublish} onGoToIssue={(target) => { pwaExport.close(); if (target.articleId) sectionCollapse.expandForArticle(target.pageId, target.articleId); /* a collapsed section hides the target even when the selection ids are unchanged */ void loadStructureFromDatabase({ pageId: target.pageId, articleId: target.articleId, blockId: target.blockId, componentId: target.componentId }); }} />
         )}
 
         {publishDialogPhase && (
