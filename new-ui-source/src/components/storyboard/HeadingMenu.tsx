@@ -20,9 +20,9 @@ interface HeadingOption {
 
 // H1–H3 only (H4/component is authored via Add Content cards).
 const HEADINGS: HeadingOption[] = [
-  { level: 1, chip: 'H1', title: 'H1 — Topic',         desc: 'Top-level heading' },
-  { level: 2, chip: 'H2', title: 'H2 — Section',       desc: 'Under a Topic' },
-  { level: 3, chip: 'H3', title: 'H3 — Content Group', desc: 'Under a Section' },
+  { level: 1, chip: 'H1', title: 'H1 – Topic (Page Title)',         desc: 'Top-level heading' },
+  { level: 2, chip: 'H2', title: 'H2 – Section (Article Title)',       desc: 'Under a Topic' },
+  { level: 3, chip: 'H3', title: 'H3 – Content Group (Block Title)', desc: 'Under a Section' },
 ];
 
 const MENU_WIDTH = 260;
