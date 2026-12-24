@@ -326,7 +326,7 @@ export default function PluginManagementPage() {
       const matchesCategory = filter === "all" || plugin.category === filter;
       const matchesSearch = !term || plugin.name.toLowerCase().includes(term) || plugin.description.toLowerCase().includes(term);
       return matchesCategory && matchesSearch;
-    });
+    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
   }, [filter, plugins, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
