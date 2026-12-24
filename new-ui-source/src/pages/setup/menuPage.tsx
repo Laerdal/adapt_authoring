@@ -1322,9 +1322,9 @@ export function MenuPage({
 
           <div className="mb-7">
             <div className="flex gap-3.5">
-              <StyleCard id="life" selected={config.menuStyle === "life"} onSelect={() => set("menuStyle", "life")} label="LIFE Menu" description="A structured sidebar navigation following the LIFE design standard. Ideal for multi-module courses with a persistent left rail." />
-              <StyleCard id="overview" selected={config.menuStyle === "overview"} onSelect={() => set("menuStyle", "overview")} label="Overview Menu" description="A list-based overview of all course sections with progress indicators. Great for learners who want a clear sense of where they are." />
-              <StyleCard id="box" selected={config.menuStyle === "box"} onSelect={() => set("menuStyle", "box")} label="Box Menu" description="A visual tile grid where each module is a distinct coloured card. Best for shorter courses or tile-based navigation experiences." />
+              <StyleCard id="life" selected={config.menuStyle === "life"} onSelect={() => set("menuStyle", "life")} label="LIFE Menu" description="Menu choices appear as a vertical list, with one row per choice following the LIFE design standards. Ideal for courses where the topic order should be easy to scan. Supports a title, an image, a short description, a duration, a progress indicator." />
+              <StyleCard id="overview" selected={config.menuStyle === "overview"} onSelect={() => set("menuStyle", "overview")} label="Overview Menu" description="Menu choices appear in an outlined grid and is based on Box menu. Learners click anywhere on a menu item to open its submenu or content page, rather than using a separate View button." />
+              <StyleCard id="box" selected={config.menuStyle === "box"} onSelect={() => set("menuStyle", "box")} label="Box Menu" description="Menu choices appear as boxes arranged in a grid. Each choice can take learners to a submenu or to one or more content pages. By default, each box shows a title, an image, a short description, a duration, a progress indicator, and a View button." />
             </div>
           </div>
 
