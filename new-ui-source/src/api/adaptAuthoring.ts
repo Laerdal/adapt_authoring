@@ -672,17 +672,34 @@ function scorePluginMatch(plugin: EnginePluginType, label: string, kind: "theme"
   if (!hitCount) return 0;
 
   // A generic keyword (e.g. "life") matches BOTH a base plugin and its
-  // versioned variant (adapt-laerdal-life AND adapt-laerdal-life-v2) — without
-  // this, "LIFE Theme" could resolve to whichever variant happens to come
-  // first in the API's response order. Deprioritise a candidate carrying an
-  // unrequested "vN" suffix so the base plugin wins unless the label itself
-  // asked for that variant (e.g. a future "LIFE Theme v2" label).
-  const variantSuffix = /v\d+$/;
-  const candidateIsVariant = variantSuffix.test(name) || variantSuffix.test(display);
-  const targetIsVariant = variantSuffix.test(target);
-  const variantPenalty = candidateIsVariant && !targetIsVariant ? 5 : 0;
+  // versioned variant (adapt-laerdal-life AND adapt-laerdal-life-v2). For
+  // themes the versioned variant (Life v2) has REPLACED the base plugin, so the
+  // "LIFE Theme" label resolves to the highest-versioned Life plugin. For menus
+  // the base plugin still wins unless the label itself asked for the variant.
+  const candidateVariant = variantNumber(name) ?? variantNumber(display);
+  const targetIsVariant = variantNumber(target) !== null;
+  const variantAdjust = candidateVariant !== null && !targetIsVariant
+    ? (kind === "theme" ? candidateVariant : -5)
+    : 0;
 
-  return 70 + hitCount - variantPenalty;
+  return 70 + hitCount + variantAdjust;
+}
+
+// Normalized "adapt-laerdal-life-v2" -> 2; "adaptplatformlifev20alpha" -> 2; none -> null.
+function variantNumber(normalized: string): number | null {
+  const m = /v(\d)\d*(?:alpha|beta|rc)?$/.exec(normalized);
+  return m ? Number(m[1]) : null;
+}
+
+// The create-course picker shows ONE entry per theme family. Life v2 replaced
+// the original Life theme, so every installed Life plugin collapses into
+// "LIFE Theme" (resolved to the newest version by scorePluginMatch).
+export function toThemeOptionLabel(row: { name?: string; displayName?: string }): string {
+  const key = normalize(row.name) + "|" + normalize(row.displayName);
+  if (key.includes("life")) return "LIFE Theme";
+  if (key.includes("vanilla")) return "Vanilla Theme";
+  if (key.includes("custom")) return "Custom Theme";
+  return (row.displayName || row.name || "").trim();
 }
 
 function resolvePluginId(options: EnginePluginType[], label: string, kind: "theme" | "menu"): string | null {
@@ -766,7 +783,7 @@ function toOptionLabel(row: EnginePluginType): string {
 
 export async function getAuthoringThemeOptions(): Promise<string[]> {
   const rows = await getThemeTypes();
-  return rows.map(toOptionLabel).filter(Boolean);
+  return Array.from(new Set(rows.map(toThemeOptionLabel).filter(Boolean)));
 }
 
 export async function getAuthoringMenuOptions(): Promise<string[]> {
