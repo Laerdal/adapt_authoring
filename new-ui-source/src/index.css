@@ -625,6 +625,72 @@ html, body {
   border-radius: var(--radius-lg);
   padding: 12px;
 }
+/* Storyboard editor typography — LIFE design specification (ADAPT-3976).
+   BlockNote ships its own Inter font and heading scale; this applies the LIFE
+   tokens (Lato; H1 28 / H2 24 / H3 20 / H4 16 / body 14px) to every heading
+   level, paragraph and list item, including imported content. */
+.bn-container {
+  --bn-font-family: var(--font-family-primary);
+}
+.bn-container .bn-editor,
+.bn-container .bn-block-content,
+.bn-container .bn-inline-content {
+  font-family: var(--font-family-primary);
+}
+.bn-container .bn-block-content[data-content-type="paragraph"],
+.bn-container .bn-block-content[data-content-type="bulletListItem"],
+.bn-container .bn-block-content[data-content-type="numberedListItem"],
+.bn-container .bn-block-content[data-content-type="checkListItem"],
+.bn-container .bn-block-content[data-content-type="quote"] {
+  font-size: var(--text-p);
+  font-weight: var(--font-weight-regular);
+  line-height: 1.5;
+}
+.bn-container .bn-block-content[data-content-type="heading"] {
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+}
+.bn-container .bn-block-content[data-content-type="heading"][data-level="1"] { font-size: var(--text-h1); }
+.bn-container .bn-block-content[data-content-type="heading"][data-level="2"] { font-size: var(--text-h2); }
+.bn-container .bn-block-content[data-content-type="heading"][data-level="3"] { font-size: var(--text-h3); }
+.bn-container .bn-block-content[data-content-type="heading"][data-level="4"],
+.bn-container .bn-block-content[data-content-type="heading"][data-level="5"],
+.bn-container .bn-block-content[data-content-type="heading"][data-level="6"] { font-size: var(--text-h4); }
+.bn-container .bn-block-content[data-content-type="heading"] h1,
+.bn-container .bn-block-content[data-content-type="heading"] h2,
+.bn-container .bn-block-content[data-content-type="heading"] h3,
+.bn-container .bn-block-content[data-content-type="heading"] h4,
+.bn-container .bn-block-content[data-content-type="heading"] h5,
+.bn-container .bn-block-content[data-content-type="heading"] h6 {
+  font-size: inherit;
+  font-weight: inherit;
+  font-family: inherit;
+}
+
+/* Shell shared by every Storyboard content/question card (collapsed and
+   expanded) so spacing, border, radius and font are identical across card
+   types — LIFE tokens only (ADAPT-3976). */
+.sb-block-card {
+  margin: 8px 0;
+  padding: 16px;
+  background: var(--life-color-bg-surface-default);
+  border: 1px solid var(--life-color-border-subtle);
+  border-radius: var(--radius-lg);
+  font-family: var(--font-family-primary);
+}
+.sb-block-card:focus-within { border-color: var(--life-primary-500); }
+/* Every card spans the full editor width (they used to shrink-wrap their
+   content, so each card had a different width) and its header sits on one
+   row: type badge left, Edit button right. */
+.bn-container .bn-block-content[data-content-type="sbComponent"],
+.bn-container .bn-block-content[data-content-type="sbAssessment"],
+.bn-container .bn-block-content[data-content-type="sbPlaceholder"] {
+  display: block;
+  width: 100%;
+}
+.sb-block-card { width: 100%; box-sizing: border-box; }
+.sb-block-card .life-btn--sm { flex-shrink: 0; }
+
 .sb-card--samaritan {
   border-color: color-mix(in oklab, var(--samaritan) 30%, transparent);
   background: var(--life-color-bg-surface-samaritan-subtle);

@@ -96,7 +96,7 @@ function HeaderBtn({ onClick, active, children, title }: { onClick: () => void; 
       type="button"
       onClick={onClick}
       title={title}
-      className={`life-btn life-btn--secondary ${active ? '!bg-[var(--life-primary-100)]' : ''}`}
+      className={`life-btn life-btn--secondary life-btn--sm ${active ? '!bg-[var(--life-primary-100)]' : ''}`}
       aria-pressed={active === undefined ? undefined : active}
     >
       {children}
@@ -155,14 +155,14 @@ function OptionImagePicker({ value, onChange }: { value: McqOption; onChange: (p
               <button
                 type="button"
                 onClick={() => setPicking(true)}
-                className="inline-flex items-center gap-1 rounded border border-primary px-2 py-0.5 text-xs text-primary hover:bg-primary/5"
+                className="life-btn life-btn--secondary life-btn--sm"
               >
                 <RefreshCw className="h-3 w-3" /> Change image
               </button>
               <button
                 type="button"
                 onClick={() => onChange({ image: '', imageUrl: '', imageAssetId: undefined })}
-                className="inline-flex items-center gap-1 rounded border border-[var(--life-critical-500)] px-2 py-0.5 text-xs text-[var(--life-critical-600)] hover:bg-[var(--life-critical-050)]"
+                className="life-btn life-btn--danger life-btn--sm"
               >
                 <Trash2 className="h-3 w-3" /> Remove
               </button>
@@ -173,7 +173,7 @@ function OptionImagePicker({ value, onChange }: { value: McqOption; onChange: (p
         <button
           type="button"
           onClick={() => setPicking(true)}
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+          className="life-btn life-btn--primary life-btn--sm"
         >
           <FolderOpen className="h-3.5 w-3.5" /> Select an image
           <span className="text-xs opacity-75">
@@ -228,7 +228,7 @@ function OptionsForm({ data, graphic, update }: { data: AssessmentData; graphic:
           </label>
         </div>
       ))}
-      <button type="button" onClick={() => setOptions([...options, { text: '', correct: false, feedback: '' }])} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+      <button type="button" onClick={() => setOptions([...options, { text: '', correct: false, feedback: '' }])} className="life-btn life-btn--text life-btn--sm">
         <Plus className="h-3 w-3" /> Add option
       </button>
     </div>
@@ -308,7 +308,7 @@ function MatchingForm({ data, update }: { data: AssessmentData; update: (n: Asse
             <button
               type="button"
               onClick={() => patchPair(i, { options: [...(p.options ?? []), { text: '', correct: (p.options ?? []).length === 0 }] })}
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              className="life-btn life-btn--text life-btn--sm"
             >
               <Plus className="h-3 w-3" /> Add matching option
             </button>
@@ -318,7 +318,7 @@ function MatchingForm({ data, update }: { data: AssessmentData; update: (n: Asse
       <button
         type="button"
         onClick={() => setPairs([...pairs, { prompt: '', options: [{ text: '', correct: true }, { text: '', correct: false }] }])}
-        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        className="life-btn life-btn--text life-btn--sm"
       >
         <Plus className="h-3 w-3" /> Add option
       </button>
@@ -338,7 +338,7 @@ function ListForm({ values, itemLabel, addLabel, onChange }: { values: string[];
           </button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...values, ''])} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+      <button type="button" onClick={() => onChange([...values, ''])} className="life-btn life-btn--text life-btn--sm">
         <Plus className="h-3 w-3" /> {addLabel}
       </button>
     </div>
@@ -394,7 +394,7 @@ function ChecklistForm({ data, update }: { data: AssessmentData; update: (n: Ass
           </label>
         </div>
       ))}
-      <button type="button" onClick={() => setOptions([...options, { text: '', correct: false, feedback: '' }])} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+      <button type="button" onClick={() => setOptions([...options, { text: '', correct: false, feedback: '' }])} className="life-btn life-btn--text life-btn--sm">
         <Plus className="h-3 w-3" /> Add item
       </button>
       <label className="mt-2 block">
@@ -555,7 +555,7 @@ export const assessmentBlock = createReactBlockSpec(
       if (collapsed) {
         return (
           <div
-            className="group relative my-2 rounded-lg border bg-muted/20 p-4"
+            className="sb-block-card group relative"
             contentEditable={false}
           >
             <div className="mb-2 flex items-center gap-2">
@@ -686,7 +686,7 @@ export const assessmentBlock = createReactBlockSpec(
             <button
               type="button"
               onClick={() => setCollapsed(false)}
-              className="life-btn life-btn--secondary absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="life-btn life-btn--secondary life-btn--sm absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
               title="Edit content"
             >
               <Pencil className="h-3 w-3" /> Edit
@@ -696,7 +696,7 @@ export const assessmentBlock = createReactBlockSpec(
       }
 
       return (
-        <div className="my-2 rounded-lg border border-border p-3" contentEditable={false}>
+        <div className="sb-block-card" contentEditable={false}>
           {/* Header */}
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">

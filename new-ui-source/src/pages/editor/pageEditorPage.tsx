@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import AiAssistant from '../../components/common/AiAssistant'
 import PageEditorWorkspace from './pageEditorWorkspace'
@@ -15,6 +16,9 @@ type EditorNavigationState = {
   theme?: string
   menu?: string
   pageId?: string
+  articleId?: string
+  blockId?: string
+  componentId?: string
   aiTopic?: string
 }
 
@@ -22,6 +26,11 @@ export default function PageEditorPage() {
   const { id } = useParams()
   const location = useLocation()
   const state = (location.state as EditorNavigationState | null) ?? null
+  // A stable object per navigation, so the editor only re-selects when the target actually changes.
+  const initialSelection = useMemo(
+    () => (state?.articleId || state?.blockId || state?.componentId ? { articleId: state.articleId, blockId: state.blockId, componentId: state.componentId } : undefined),
+    [state?.articleId, state?.blockId, state?.componentId],
+  )
 
   return (
     <>
@@ -32,6 +41,7 @@ export default function PageEditorPage() {
         initialTheme={state?.theme}
         initialMenu={state?.menu}
         initialPageId={state?.pageId}
+        initialSelection={initialSelection}
         initialAiTopic={state?.aiTopic}
       />
       <AiAssistant context="Course Editor" suggestions={EDITOR_SUGGESTIONS} />
