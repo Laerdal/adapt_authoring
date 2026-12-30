@@ -1,6 +1,6 @@
 // Shared glyphs for the Course Structure hierarchy, used by both the Tree and
 // Map views so the two stay visually consistent with the design:
-//   Module → grid of tiles · Topic → stacked layers · Section → document ·
+//   Module → folder · Topic → stacked layers · Section → document ·
 //   Content Group → 3D box/cube · Component → panel layout.
 // Uses stroke="currentColor" so the caller controls colour via text colour.
 
@@ -68,7 +68,7 @@ export function StructureIcon({
   };
   switch (level) {
     case "module":
-      return <MaskIcon file="module-icon.svg" size={size} className={className} />;
+      return <MaskIcon file="folder-icon.svg" size={size} className={className} />;
     case "topic":
       return <MaskIcon file="topic-icon.svg" size={size} className={className} />;
     case "section":

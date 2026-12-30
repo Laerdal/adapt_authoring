@@ -444,7 +444,7 @@ export default function SamaritanWorkspace({
           disabled={applying}
           title={applying ? "Wait until Samaritan has finished applying changes" : undefined}
           aria-label={`Close ${title}`}
-          className="w-8 h-8 rounded-md flex items-center justify-center text-[#6b7280] hover:bg-[#f3f4f6] hover:text-[#111827] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="w-8 h-8 rounded-md flex items-center justify-center text-[#6b7280] enabled:hover:bg-[#f3f4f6] enabled:hover:text-[#111827] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -473,7 +473,7 @@ export default function SamaritanWorkspace({
                 type="button"
                 disabled={busy}
                 onClick={() => send(action.prompt(action.scope === "selection" && !!selection), action.label, action.scope)}
-                className="flex items-center gap-2.5 px-3 py-2.5 border border-[#e5e7eb] rounded-lg text-sm text-[#374151] hover:bg-[#f9fafb] hover:border-[#9cc3e3] transition-colors disabled:opacity-40"
+                className="flex items-center gap-2.5 px-3 py-2.5 border border-[#e5e7eb] rounded-lg text-sm text-[#374151] enabled:hover:bg-[#f9fafb] enabled:hover:border-[#9cc3e3] transition-colors disabled:opacity-40"
               >
                 <span className="text-[#6b7280]">{action.icon}</span>
                 {action.label}
@@ -525,7 +525,7 @@ export default function SamaritanWorkspace({
               type="button"
               onClick={resetChat}
               disabled={applying || busy}
-              className="text-xs text-[#6b7280] hover:text-[#111827] disabled:opacity-40 disabled:cursor-not-allowed"
+              className="text-xs text-[#6b7280] enabled:hover:text-[#111827] disabled:opacity-40 disabled:cursor-not-allowed"
             >
               New chat
             </button>
@@ -536,7 +536,7 @@ export default function SamaritanWorkspace({
               <span className="flex-1">
                 Samaritan&apos;s changes were saved, but this page could not be refreshed. Editing stays locked so the old content is not saved over them.
               </span>
-              <button type="button" disabled={busy} onClick={retryReload} className="px-2 py-1 rounded bg-red-700 text-white disabled:opacity-40">
+              <button type="button" disabled={busy} onClick={retryReload} className="life-btn life-btn--danger life-btn--sm">
                 Retry
               </button>
             </div>

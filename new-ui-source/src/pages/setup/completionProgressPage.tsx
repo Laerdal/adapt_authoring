@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { CheckboxIndicator } from "../../components/common/Checkbox";
 import {
   setCompletionNotifierEnabledInConfig,
   getCourseAdaptiveContentSettings,
@@ -241,21 +242,8 @@ function CpCheckbox({
   hint?: string;
 }) {
   return (
-    <label className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer hover:bg-[var(--life-neutral-020)] group">
-      <div
-        onClick={() => onChange(!checked)}
-        className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-          checked
-            ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]"
-            : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-        }`}
-      >
-        {checked && (
-          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        )}
-      </div>
+    <label className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group">
+      <span className="contents" onClick={() => onChange(!checked)}><CheckboxIndicator checked={!!(checked)} /></span>
       <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{label}{hint ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}</span>
     </label>
   );
@@ -404,22 +392,9 @@ function CpCheckboxMulti<T extends string>({
         return (
           <label
             key={opt.value}
-            className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer hover:bg-[var(--life-neutral-020)] transition-colors group"
+            className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer transition-colors group"
           >
-            <div
-              onClick={() => toggle(opt.value)}
-              className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                checked
-                  ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]"
-                  : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-              }`}
-            >
-              {checked && (
-                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              )}
-            </div>
+            <span className="contents" onClick={() => toggle(opt.value)}><CheckboxIndicator checked={!!(checked)} /></span>
             <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{opt.label}{opt.hint ? <InfoIcon label={opt.label} hint={opt.hint} className="ml-1 inline-flex align-middle" /> : null}</span>
           </label>
         );

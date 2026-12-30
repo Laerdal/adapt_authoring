@@ -104,7 +104,7 @@ function KnowledgeHubResponsePopup({ dialog, onClose }: { dialog: NonNullable<Kh
           <pre className="max-h-64 overflow-auto rounded-lg border border-[var(--life-neutral-100)] bg-[var(--life-neutral-020)] p-3 text-xs leading-relaxed text-[var(--life-neutral-700)] whitespace-pre-wrap break-words">{text}</pre>
         </div>
         <div className="flex justify-end px-6 py-4 border-t border-[var(--life-neutral-100)]">
-          <button type="button" onClick={onClose} className="px-5 py-2 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg cursor-pointer">OK</button>
+          <button type="button" onClick={onClose} className="life-btn life-btn--primary">OK</button>
         </div>
       </div>
     </div>

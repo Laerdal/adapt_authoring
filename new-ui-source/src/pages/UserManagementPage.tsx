@@ -352,7 +352,11 @@ export default function UserManagementPage() {
               </tr>
             </thead>
             <tbody>
-              {paginated.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="life-table-empty">Loading users...</td>
+                </tr>
+              ) : paginated.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="life-table-empty">No users found</td>
                 </tr>

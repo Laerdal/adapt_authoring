@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { resolvePwaDownloadUrl, type PwaImpact, type PwaIssueTarget } from "../../api/pwaExport";
+import { CheckboxIndicator } from "../common/Checkbox";
 import { buildReadinessIssues, readinessTotals, type PwaExportState, type PwaReadinessIssue, type PwaStartInput, type PwaStepState } from "../../hooks/usePwaExport";
 import { FOCUSABLE_SELECTOR, isFocusableInDialog, nextFocusIndex, tabLeavesDialog } from "../../helpers/focusTrap";
 import {
@@ -309,8 +310,8 @@ export default function ExportPwaDialog({
 
   if (!phase) return null;
 
-  const secondaryButton = "life-btn life-btn--secondary w-full sm:w-auto";
-  const primaryButton = "life-btn life-btn--primary w-full sm:w-auto";
+  const secondaryButton = "life-btn life-btn--secondary life-btn--sm";
+  const primaryButton = "life-btn life-btn--primary life-btn--sm";
   const createLabel = withLink ? "Create learner link" : "Create offline package";
   const runningLabel = withLink ? "Creating learner link…" : "Creating package…";
 
@@ -574,20 +575,8 @@ export default function ExportPwaDialog({
                       aria-describedby={serverAckError ? "pwa-ack-error" : undefined}
                       onChange={(event) => onAcknowledge?.(event.target.checked)}
                     />
-                    <label
-                      htmlFor="pwa-ack-warnings"
-                      aria-hidden="true"
-                      className={`mt-0.5 w-5 h-5 shrink-0 rounded-[var(--radius-sm)] border-2 flex items-center justify-center cursor-pointer transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--life-primary-400)] ${
-                        state.acknowledged
-                          ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]"
-                          : "bg-white border-[var(--life-neutral-500)] hover:border-[var(--life-primary-500)] hover:bg-[var(--life-primary-050)]"
-                      }`}
-                    >
-                      {state.acknowledged && (
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                      )}
+                    <label htmlFor="pwa-ack-warnings" aria-hidden="true" className="mt-0.5 cursor-pointer">
+                      <CheckboxIndicator checked={state.acknowledged} />
                     </label>
                     <label htmlFor="pwa-ack-warnings" className="text-sm font-semibold text-[var(--life-color-text-default)] cursor-pointer">
                       Continue with warnings
@@ -663,7 +652,7 @@ export default function ExportPwaDialog({
                   aria-invalid={iconMessage ? true : undefined}
                   aria-describedby={iconMessage ? "pwa-app-icon-error pwa-app-icon-help" : "pwa-app-icon-help"}
                   onChange={handleIconChange}
-                  className="life-field h-auto py-1.5 text-xs cursor-pointer file:mr-3 file:cursor-pointer file:rounded-[var(--radius-md)] file:border-0 file:bg-[var(--life-primary-100)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--life-primary-700)] hover:file:bg-[var(--life-primary-200)] disabled:cursor-not-allowed disabled:file:cursor-not-allowed disabled:file:bg-[var(--life-neutral-100)] disabled:file:text-[var(--life-neutral-500)]"
+                  className="life-field h-auto py-1.5 text-xs cursor-pointer file:mr-3 file:cursor-pointer file:rounded-[var(--radius-md)] file:border-0 file:bg-[var(--life-primary-100)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--life-primary-700)] enabled:hover:file:bg-[var(--life-primary-200)] disabled:cursor-not-allowed disabled:file:cursor-not-allowed disabled:file:bg-[var(--life-neutral-100)] disabled:file:text-[var(--life-neutral-500)]"
                 />
                 <span id="pwa-app-icon-help" className={fieldNote}>
                   Optional. Use a square image or keep the default icon.
@@ -770,7 +759,7 @@ export default function ExportPwaDialog({
                     {renderLinkRow("latest", "Learner link", cdnResult.url, true)}
                     {cdnResult.versionUrl && renderLinkRow("version", "This version", cdnResult.versionUrl, false)}
                     <div className="flex flex-wrap items-center gap-3">
-                      <a href={cdnResult.url} target="_blank" rel="noopener noreferrer" className="life-btn life-btn--secondary">
+                      <a href={cdnResult.url} target="_blank" rel="noopener noreferrer" className="life-btn life-btn--secondary life-btn--sm">
                         View as learner
                       </a>
                       <span aria-live="polite" role="status" className="text-xs font-semibold text-[var(--life-color-text-positive)]">
@@ -939,7 +928,7 @@ export default function ExportPwaDialog({
           )}
         </div>
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 px-4 sm:px-6 py-4 border-t border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-subtle)] shrink-0">
+        <div className="flex flex-row justify-end gap-2 px-4 sm:px-6 py-4 border-t border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-subtle)] shrink-0">
           {(phase === "analyzing" || phase === "review" || phase === "analysis-error") && (
             <>
               <button type="button" onClick={onClose} className={secondaryButton}>

@@ -31,7 +31,7 @@ function AssetOrUrlPicker({ label, value, onChange }: { label: string; value: st
             </svg>
             {value && !value.startsWith("http") ? value : "No asset selected"}
           </div>
-          <button type="button" className="px-3 py-2 text-xs font-medium text-[var(--life-primary-500)] border border-[var(--life-primary-500)] rounded-lg hover:bg-[var(--life-primary-100)] transition-colors">
+          <button type="button" className="life-btn life-btn--secondary life-btn--sm">
             Browse
           </button>
         </div>
@@ -212,7 +212,7 @@ function PdfExportForm() {
       <div className="pt-2 border-t border-[var(--life-neutral-050)]">
         <button
           type="button"
-          className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors"
+          className="life-btn life-btn--primary"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
@@ -256,7 +256,7 @@ function ExportPanel() {
             <p className="text-sm font-semibold text-[var(--life-neutral-700)]">Export Source Files</p>
             <p className="text-xs text-[var(--life-neutral-400)] mt-1 max-w-xs">Download the raw course source files for backup or import into another authoring tool.</p>
           </div>
-          <button type="button" className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors">
+          <button type="button" className="life-btn life-btn--primary">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />

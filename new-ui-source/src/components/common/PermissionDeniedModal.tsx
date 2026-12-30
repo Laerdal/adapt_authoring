@@ -43,7 +43,7 @@ export default function PermissionDeniedModal({ open, title, message, onClose }:
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors"
+            className="life-btn life-btn--primary life-btn--sm"
           >
             Close
           </button>

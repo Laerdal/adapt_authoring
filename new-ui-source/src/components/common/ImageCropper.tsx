@@ -391,7 +391,7 @@ export default function ImageCropper({ src, aspectRatio, onApply, onCancel }: Im
         <button
           type="button"
           onClick={reset}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--life-neutral-100)] bg-white hover:bg-[var(--life-neutral-050)] text-[var(--life-neutral-700)] text-xs font-medium transition-colors"
+          className="life-btn life-btn--secondary life-btn--sm"
         >
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" />
@@ -405,14 +405,14 @@ export default function ImageCropper({ src, aspectRatio, onApply, onCancel }: Im
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded-lg hover:bg-[var(--life-neutral-020)] transition-colors"
+          className="life-btn life-btn--secondary life-btn--sm"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={apply}
-          className="px-4 py-2 text-sm font-medium text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors"
+          className="life-btn life-btn--primary life-btn--sm"
         >
           Apply Crop
         </button>

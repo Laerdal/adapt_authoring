@@ -277,16 +277,17 @@ function A11yToggle({
   const showInfoIcon = shouldRenderFieldInfoIcon({ hint, description });
 
   return (
-    <label className="flex items-start gap-3 cursor-pointer select-none group">
+    <label className="flex items-start gap-2 cursor-pointer select-none group">
       <input
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         aria-label={label}
-        className="life-check mt-0.5"
+        className="sr-only peer"
       />
+<CheckboxIndicator checked={!!(checked)} />
       <div className="flex flex-col gap-0.5">
-        <span className="text-sm font-semibold text-[var(--life-neutral-700)]">{label}{showInfoIcon ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}</span>
+        <span className="text-[13px] text-[var(--life-neutral-850)] leading-snug">{label}{showInfoIcon ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}</span>
         {description && <span className="text-[13px] text-[var(--life-neutral-400)] leading-snug">{description}</span>}
       </div>
     </label>

@@ -24,15 +24,17 @@
   .life-btn--sm { height: 32px; padding: 0 12px; }
   .life-btn--lg { height: 48px; padding: 0 24px; font-size: var(--font-size-base); }
 
-  .life-btn--primary { background: var(--life-color-bg-fill-primary); color: var(--life-color-text-on-primary); }
-  .life-btn--primary:hover:not(:disabled) { background: var(--life-primary-600); }
-  .life-btn--primary:active:not(:disabled) { background: var(--life-primary-700); }
-  .life-btn--primary:disabled { background: var(--life-neutral-100); color: var(--life-neutral-400); }
+  /* Primary = Life Text button "Filled"; Secondary = "Outlined" (Figma Lib. Life Master: Text button) */
+  .life-btn--primary { background: var(--life-primary-500); color: var(--life-color-text-on-primary); }
+  .life-btn--primary:hover:not(:disabled) { background: var(--life-primary-700); }
+  .life-btn--primary:active:not(:disabled) { background: var(--life-primary-800); }
+  .life-btn--primary:disabled { background: var(--life-neutral-100); color: var(--life-neutral-300); }
 
-  .life-btn--secondary { background: var(--life-base-white); border-color: var(--life-primary-500); color: var(--life-color-text-primary); }
-  .life-btn--secondary:hover:not(:disabled) { background: var(--life-primary-050); }
-  .life-btn--secondary:active:not(:disabled) { background: var(--life-primary-100); }
-  .life-btn--secondary:disabled { border-color: var(--life-neutral-200); color: var(--life-neutral-400); }
+  /* Outlined has no background fill in any state: hover/pressed only darken the border and label */
+  .life-btn--secondary { background: transparent; border-width: 2px; border-color: var(--life-primary-500); color: var(--life-primary-600); }
+  .life-btn--secondary:hover:not(:disabled) { border-color: var(--life-primary-700); color: var(--life-primary-700); }
+  .life-btn--secondary:active:not(:disabled) { border-color: var(--life-primary-800); color: var(--life-primary-800); }
+  .life-btn--secondary:disabled { background: transparent; border-color: var(--life-neutral-100); color: var(--life-neutral-300); }
 
   /* Text button — primary-coloured label, no container (e.g. "Add Topic") */
   .life-btn--text { background: transparent; color: var(--life-color-text-primary); padding: 0 8px; }
@@ -45,10 +47,16 @@
   .life-btn--ghost:active:not(:disabled) { background: var(--life-neutral-100); }
   .life-btn--ghost:disabled { color: var(--life-neutral-400); }
 
-  .life-btn--danger { background: var(--life-color-bg-fill-critical); color: var(--life-color-text-on-primary); }
-  .life-btn--danger:hover:not(:disabled) { background: var(--life-critical-600); }
-  .life-btn--danger:active:not(:disabled) { background: color-mix(in oklab, var(--life-critical-600) 85%, black); }
-  .life-btn--danger:disabled { background: var(--life-neutral-100); color: var(--life-neutral-400); }
+  /* Critical — Life Text button "Filled Critical" (danger) and "Outlined Critical" (danger-outline) */
+  .life-btn--danger { background: var(--life-critical-500); color: var(--life-color-text-on-primary); }
+  .life-btn--danger:hover:not(:disabled) { background: var(--life-critical-700); }
+  .life-btn--danger:active:not(:disabled) { background: var(--life-critical-800); }
+  .life-btn--danger:disabled { background: var(--life-neutral-100); color: var(--life-neutral-300); }
+
+  .life-btn--danger-outline { background: transparent; border-width: 2px; border-color: var(--life-critical-500); color: var(--life-critical-600); }
+  .life-btn--danger-outline:hover:not(:disabled) { border-color: var(--life-critical-700); color: var(--life-critical-700); }
+  .life-btn--danger-outline:active:not(:disabled) { border-color: var(--life-critical-800); color: var(--life-critical-800); }
+  .life-btn--danger-outline:disabled { background: transparent; border-color: var(--life-neutral-100); color: var(--life-neutral-300); }
 
   /* Icon button — 40 / sm 32 square */
   .life-icon-btn {
@@ -103,18 +111,50 @@
     transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
   }
   input.life-radio { border-radius: var(--radius-full); }
-  input.life-check { border-radius: var(--radius-sm); }
-  input.life-radio:hover:not(:disabled), input.life-check:hover:not(:disabled) { border-color: var(--life-primary-500); background-color: var(--life-primary-050); }
+  input.life-check { border-radius: 3px; width: 16px; height: 16px; background: transparent; border-color: var(--life-neutral-600); }
+  input.life-radio:hover:not(:disabled) { border-color: var(--life-primary-500); background-color: var(--life-primary-050); }
+  input.life-check:hover:not(:disabled) { border-color: var(--life-primary-700); box-shadow: 0 0 0 6px var(--life-primary-020); }
   input.life-radio:checked { border-color: var(--life-primary-500); background-color: var(--life-base-white); box-shadow: inset 0 0 0 4px var(--life-primary-500); }
   input.life-check:checked {
     background-color: var(--life-primary-500); border-color: var(--life-primary-500);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
-    background-size: 12px; background-position: center; background-repeat: no-repeat;
+    background-size: 10px; background-position: center; background-repeat: no-repeat;
   }
+  input.life-check:checked:hover:not(:disabled) { background-color: var(--life-primary-700); border-color: var(--life-primary-700); box-shadow: 0 0 0 6px var(--life-primary-020); }
+  input.life-check:active:not(:disabled) { border-color: var(--life-primary-800); box-shadow: 0 0 0 6px var(--life-primary-100); }
+  input.life-check:checked:active:not(:disabled) { background-color: var(--life-primary-800); border-color: var(--life-primary-800); }
+  input.life-check[aria-invalid="true"] { border-color: var(--life-critical-600); }
   input.life-radio:focus-visible, input.life-check:focus-visible { outline: 2px solid var(--life-primary-400); outline-offset: 2px; }
-  input.life-radio:disabled, input.life-check:disabled { border-color: var(--life-neutral-200); background-color: var(--life-neutral-050); cursor: not-allowed; }
+  input.life-radio:disabled, input.life-check:disabled { border-color: var(--life-neutral-300); background-color: transparent; box-shadow: none; cursor: not-allowed; }
   input.life-radio:checked:disabled { box-shadow: inset 0 0 0 4px var(--life-neutral-300); }
   input.life-check:checked:disabled { background-color: var(--life-neutral-300); border-color: var(--life-neutral-300); }
+
+  /* Life Checkbox (Figma Lib. Life Master: Checkbox, size S). A 28px circular halo (visible on hover / pressed / invalid)
+     around a 16px box. Negative margins keep the layout footprint at the 16px box so it lines up with the label text.
+     Used by <Checkbox> and <CheckboxIndicator> (components/common/Checkbox.tsx). */
+  .life-cb {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 28px; height: 28px; margin: -4px -6px -6px; border-radius: var(--radius-full);
+    transition: background-color 100ms ease-in-out;
+  }
+  .life-cb__box {
+    display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 3px;
+    border: 2px solid var(--life-neutral-600); background: transparent; color: var(--life-base-white);
+    transition: background-color 100ms ease-in-out, border-color 100ms ease-in-out;
+  }
+  .life-cb.is-checked .life-cb__box { background: var(--life-primary-500); border-color: var(--life-primary-500); }
+  label:hover .life-cb, .life-cb:hover { background: var(--life-primary-020); }
+  label:hover .life-cb .life-cb__box, .life-cb:hover .life-cb__box { border-color: var(--life-primary-700); }
+  label:hover .life-cb.is-checked .life-cb__box, .life-cb.is-checked:hover .life-cb__box { background: var(--life-primary-700); border-color: var(--life-primary-700); }
+  label:active .life-cb, .life-cb:active { background: var(--life-primary-100); }
+  label:active .life-cb .life-cb__box, .life-cb:active .life-cb__box { border-color: var(--life-primary-800); }
+  label:active .life-cb.is-checked .life-cb__box, .life-cb.is-checked:active .life-cb__box { background: var(--life-primary-800); border-color: var(--life-primary-800); }
+  input[aria-invalid="true"] ~ .life-cb, input[aria-invalid="true"] ~ label .life-cb { background: var(--life-critical-050); }
+  input[aria-invalid="true"] ~ .life-cb .life-cb__box, input[aria-invalid="true"] ~ label .life-cb .life-cb__box { border-color: var(--life-critical-600); }
+  input:focus-visible ~ .life-cb, input:focus-visible ~ label .life-cb { outline: 2px solid var(--life-primary-400); outline-offset: 1px; }
+  input:disabled ~ .life-cb, input:disabled ~ .life-cb:hover { background: transparent; }
+  input:disabled ~ .life-cb .life-cb__box, label:hover input:disabled ~ .life-cb .life-cb__box { border-color: var(--life-neutral-300); background: transparent; }
+  input:disabled ~ .life-cb.is-checked .life-cb__box { background: var(--life-neutral-300); border-color: var(--life-neutral-300); }
 
   /* Toggle switch: <button role="switch" aria-checked className="life-switch"> */
   .life-switch {
@@ -141,7 +181,7 @@
     font-family: var(--font-family-primary); font-size: var(--text-p); font-weight: var(--font-weight-medium); color: var(--life-neutral-850);
     transition: background-color 120ms ease;
   }
-  .life-accordion-trigger:hover { background: var(--life-neutral-020); }
+  .life-accordion-trigger:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-020); }
   .life-accordion-trigger:active { background: var(--life-neutral-050); }
   .life-accordion-trigger[aria-expanded="true"] { background: var(--life-primary-020); color: var(--life-primary-700); }
   .life-accordion-trigger:focus-visible { outline: 2px solid var(--life-primary-400); outline-offset: -2px; }
@@ -198,7 +238,7 @@
     transition: background-color 120ms ease, color 120ms ease;
   }
   .life-nav-item .life-nav-icon { color: var(--life-neutral-500); }
-  .life-nav-item:hover { background: var(--life-neutral-050); color: var(--life-neutral-850); }
+  .life-nav-item:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-050); color: var(--life-neutral-850); }
   .life-nav-item:active { background: var(--life-neutral-100); }
   .life-nav-item[aria-current="page"] { background: var(--life-primary-100); color: var(--life-primary-700); font-weight: var(--font-weight-medium); }
   .life-nav-item[aria-current="page"] .life-nav-icon { color: var(--life-primary-700); }
@@ -271,23 +311,25 @@
     height: 32px; padding: 0 8px; background: var(--life-base-white); border: 1px solid var(--life-neutral-300); border-radius: var(--radius-md);
     font-size: var(--text-p); color: var(--life-neutral-850); cursor: pointer;
   }
-  .life-select:hover { border-color: var(--life-neutral-500); }
+  .life-select:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--life-neutral-500); }
   .life-select:focus { outline: none; border-color: var(--life-primary-500); box-shadow: 0 0 0 3px var(--life-primary-100); }
 
   /* Checkbox box — for custom role="checkbox" buttons (Checkbox.tsx covers native inputs).
      default / hover / checked / focus / disabled */
   .life-checkbox {
-    display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0;
-    border: 2px solid var(--life-neutral-500); border-radius: var(--radius-sm); background: var(--life-base-white);
+    display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0;
+    border: 2px solid var(--life-neutral-600); border-radius: 3px; background: transparent;
     color: transparent; cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease;
+    transition: background-color 100ms ease-in-out, border-color 100ms ease-in-out, box-shadow 100ms ease-in-out;
   }
-  .life-checkbox:hover:not(:disabled) { border-color: var(--life-primary-500); background: var(--life-primary-050); }
+  .life-checkbox:hover:not(:disabled) { border-color: var(--life-primary-700); box-shadow: 0 0 0 6px var(--life-primary-020); }
+  .life-checkbox:active:not(:disabled) { border-color: var(--life-primary-800); box-shadow: 0 0 0 6px var(--life-primary-100); }
   .life-checkbox[aria-checked="true"] { background: var(--life-primary-500); border-color: var(--life-primary-500); color: var(--life-base-white); }
-  .life-checkbox[aria-checked="true"]:hover:not(:disabled) { background: var(--life-primary-600); border-color: var(--life-primary-600); }
+  .life-checkbox[aria-checked="true"]:hover:not(:disabled) { background: var(--life-primary-700); border-color: var(--life-primary-700); }
+  .life-checkbox[aria-checked="true"]:active:not(:disabled) { background: var(--life-primary-800); border-color: var(--life-primary-800); }
   .life-checkbox:focus-visible { outline: 2px solid var(--life-primary-400); outline-offset: 2px; }
-  .life-checkbox:disabled { border-color: var(--life-neutral-200); background: var(--life-neutral-050); color: transparent; cursor: not-allowed; }
-  .life-checkbox[aria-checked="true"]:disabled { background: var(--life-neutral-200); border-color: var(--life-neutral-200); color: var(--life-base-white); }
+  .life-checkbox:disabled { border-color: var(--life-neutral-300); background: transparent; color: transparent; box-shadow: none; cursor: not-allowed; }
+  .life-checkbox[aria-checked="true"]:disabled { background: var(--life-neutral-300); border-color: var(--life-neutral-300); color: var(--life-base-white); }
 
   /* Tooltip — add data-tooltip="text" to the trigger; shows on hover and keyboard focus.
      --end aligns the bubble to the trigger's right edge (for triggers at a container edge). */
@@ -313,7 +355,7 @@
     letter-spacing: .08em; text-transform: uppercase; color: var(--life-neutral-600);
     transition: color 120ms ease, background-color 120ms ease;
   }
-  .life-navrail-group:hover { background: var(--life-neutral-020); color: var(--life-neutral-850); }
+  .life-navrail-group:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-020); color: var(--life-neutral-850); }
   .life-navrail-group[data-active="true"] { color: var(--life-primary-600); }
   .life-navrail-item {
     position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 20px;
@@ -322,7 +364,7 @@
     transition: background-color 120ms ease, color 120ms ease;
   }
   .life-navrail-item::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; border-radius: 0 2px 2px 0; }
-  .life-navrail-item:hover { background: var(--life-neutral-050); color: var(--life-neutral-850); }
+  .life-navrail-item:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-050); color: var(--life-neutral-850); }
   .life-navrail-item:active { background: var(--life-neutral-100); }
   .life-navrail-item[aria-current="page"] { background: var(--life-primary-100); color: var(--life-primary-700); font-weight: var(--font-weight-medium); }
   .life-navrail-item[aria-current="page"]::before { background: var(--life-primary-500); }

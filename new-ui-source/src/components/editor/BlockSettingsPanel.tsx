@@ -88,14 +88,14 @@ export default function BlockSettingsPanel({
         <button
           type="button"
           onClick={onCopy}
-          className="flex-1 px-3 py-2 text-sm font-medium text-[var(--life-neutral-700)] border border-[var(--life-neutral-200)] rounded-lg hover:bg-[var(--life-neutral-020)] transition-colors"
+          className="life-btn life-btn--secondary flex-1"
         >
           Copy Block
         </button>
         <button
           type="button"
           onClick={onDelete}
-          className="flex-1 px-3 py-2 text-sm font-medium text-[var(--life-critical-600)] border border-[var(--life-critical-100)] rounded-lg hover:bg-[var(--life-critical-100)] transition-colors"
+          className="life-btn life-btn--danger-outline flex-1"
         >
           <EditorMaskIcon file="delete-icon.svg" className="inline-block w-[14px] h-[14px] mr-2 align-[-2px] shrink-0 bg-current" />
           Delete Block

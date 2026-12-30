@@ -86,7 +86,7 @@ export default function ContentPageSettingsPanel({
             <button
               type="button"
               onClick={onCopy}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-[var(--life-neutral-200)] text-[var(--life-neutral-700)] hover:bg-[var(--life-neutral-020)] rounded-lg text-sm font-medium transition-colors"
+              className="life-btn life-btn--secondary w-full"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
@@ -101,7 +101,7 @@ export default function ContentPageSettingsPanel({
                   onDelete();
                 }
               }}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-[var(--life-critical-600)] text-[var(--life-critical-600)] hover:bg-[var(--life-critical-100)] rounded-lg text-sm font-medium transition-colors"
+              className="life-btn life-btn--danger-outline w-full"
             >
                 <EditorMaskIcon file="delete-icon.svg" className="block w-[14px] h-[14px] shrink-0 bg-current" />
               Delete Topic

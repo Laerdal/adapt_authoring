@@ -82,6 +82,8 @@ a#atlwdg-trigger {
   --life-warning-050: #FDF0E7;
 
   /* Feedback — Critical (color.critical.*) */
+  --life-critical-800: #5C151E;
+  --life-critical-700: #871E2A;
   --life-critical-600: #B42536;
   --life-critical-500: #DC3449;
   --life-critical-100: #FDDEE2;
@@ -752,4 +754,14 @@ html, body {
 }
 .ai-tutor-bubble-content .ai-tutor-link:hover {
   opacity: 0.75;
+}
+
+/* Required-field highlight (Page Editor): a Behaviour field that was empty
+   when Save was blocked gets a red border, like the classic form errors. */
+[data-required-invalid="true"] .life-field,
+[data-required-invalid="true"] .ck.ck-editor__main,
+[data-required-invalid="true"] .ck.ck-editor__main > .ck-editor__editable,
+[data-required-invalid="true"] [class*="border-dashed"] {
+  border-color: var(--life-critical-500) !important;
+  box-shadow: 0 0 0 1px var(--life-critical-500);
 }

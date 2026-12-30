@@ -713,15 +713,16 @@ export function CdnDeploymentPage({
                   </p>
                 )}
               
-                <label className="relative flex items-start gap-3 cursor-pointer group">
+                <label className="relative flex items-start gap-2 cursor-pointer group">
                   <input
                     type="checkbox"
                     checked={includeExport}
                     onChange={(e) => setIncludeExport(e.target.checked)}
                     aria-label="Include the source code as part of the CDN deployment"
-                    className="life-check mt-0.5"
+                    className="sr-only peer"
                   />
-                  <span className="text-sm text-[var(--life-neutral-700)] flex items-center gap-1.5">
+<CheckboxIndicator checked={!!(includeExport)} />
+                  <span className="text-[13px] text-[var(--life-neutral-850)] flex items-center gap-1.5">
                     Include the <strong>source code</strong> as part of the CDN deployment.
                     <InfoIcon
                       label="Include the source code as part of the CDN deployment"
@@ -851,7 +852,7 @@ export function CdnDeploymentPage({
                                       type="button"
                                       disabled={!canRestore || restoringEntry === entry.entry}
                                       onClick={() => void handleRestore(entry)}
-                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
+                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] enabled:hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
                                     >
                                       {restoringEntry === entry.entry && <Spinner />}
                                       Restore
@@ -860,7 +861,7 @@ export function CdnDeploymentPage({
                                       type="button"
                                       disabled={isLatest}
                                       onClick={() => setExpiryTarget((t) => (t === entry.entry ? null : entry.entry))}
-                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
+                                      className="life-btn life-btn--secondary life-btn--sm"
                                     >
                                       Set Expiry
                                     </button>

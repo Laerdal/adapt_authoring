@@ -127,10 +127,10 @@ export default function PublishCourseDialog({
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
           {phase === "confirm" && (
             <>
-              <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded-lg hover:bg-[var(--life-neutral-050)] transition-colors">
+              <button type="button" onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">
                 Cancel
               </button>
-              <button type="button" onClick={onConfirm} className="px-4 py-2 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors">
+              <button type="button" onClick={onConfirm} className="life-btn life-btn--primary life-btn--sm">
                 Publish
               </button>
             </>
@@ -141,16 +141,16 @@ export default function PublishCourseDialog({
             </button>
           )}
           {phase === "success" && (
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="life-btn life-btn--primary life-btn--sm">
               Done
             </button>
           )}
           {phase === "error" && (
             <>
-              <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded-lg hover:bg-[var(--life-neutral-050)] transition-colors">
+              <button type="button" onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">
                 Close
               </button>
-              <button type="button" onClick={onConfirm} className="px-4 py-2 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors">
+              <button type="button" onClick={onConfirm} className="life-btn life-btn--primary life-btn--sm">
                 Try Again
               </button>
             </>

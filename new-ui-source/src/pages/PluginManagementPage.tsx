@@ -28,6 +28,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ErrorDialog from "@/components/common/ErrorDialog";
 import Paginator from "@/components/common/Paginator";
 import { lifeButtonClass } from "@/components/common/Button";
+import { CheckboxIndicator } from "@/components/common/Checkbox";
 
 const FILTER_OPTIONS: Array<{ value: "all" | PluginCategory; label: string }> = [
   { value: "all", label: "All" },
@@ -52,18 +53,10 @@ function TableCheckbox({
   onChange: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={label}
-      title={disabled ? "Deprecated plugins cannot be enabled" : label}
-      disabled={disabled}
-      onClick={onChange}
-      className="life-checkbox mx-auto"
-    >
-      <Check size={14} strokeWidth={3} aria-hidden="true" />
-    </button>
+    <label className={`mx-auto inline-flex ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`} title={disabled ? "Deprecated plugins cannot be enabled" : label}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} aria-label={label} className="sr-only peer" />
+      <CheckboxIndicator checked={checked} />
+    </label>
   );
 }
 
@@ -355,9 +348,9 @@ export default function PluginManagementPage() {
         disabled={plugin.isDeprecated || state === "checking" || state === "updating" || state === "updated"}
         onClick={() => void handleUpdateAction(plugin)}
         className={`life-icon-btn life-icon-btn--sm life-tooltip--end ${
-          state === "available" ? "!bg-[var(--life-primary-500)] !text-white hover:!bg-[var(--life-primary-600)]" :
-          state === "failed" ? "!text-[var(--life-critical-600)] hover:!bg-[var(--life-critical-050)]" :
-          state === "updated" ? "!text-[var(--life-positive-500)] hover:!bg-[var(--life-positive-050)]" :
+          state === "available" ? "!bg-[var(--life-primary-500)] !text-white enabled:hover:!bg-[var(--life-primary-600)]" :
+          state === "failed" ? "!text-[var(--life-critical-600)] enabled:hover:!bg-[var(--life-critical-050)]" :
+          state === "updated" ? "!text-[var(--life-positive-500)] enabled:hover:!bg-[var(--life-positive-050)]" :
           ""
         }`}
       >

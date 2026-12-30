@@ -250,7 +250,11 @@ export default function TemplateManagementPage() {
                 </tr>
               </thead>
               <tbody>
-                {paginated.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <td colSpan={scope === 'shared' ? 6 : 5} className="life-table-empty">Loading templates...</td>
+                  </tr>
+                ) : paginated.length === 0 ? (
                   <tr>
                     <td colSpan={scope === 'shared' ? 6 : 5} className="life-table-empty">
                       <svg className="mx-auto mb-3" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">

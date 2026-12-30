@@ -647,7 +647,7 @@ export function PreflightValidatorPage({
                   <button
                     type="button"
                     onClick={() => onNavigationRequest?.("tracking")}
-                    className="self-start flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-[var(--life-critical-600)] hover:bg-[#7f1d1d] rounded-lg transition-colors"
+                    className="life-btn life-btn--danger life-btn--sm self-start"
                   >
                     Go to Tracking &amp; Analytics
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

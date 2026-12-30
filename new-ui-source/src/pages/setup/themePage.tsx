@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { CheckboxIndicator } from "../../components/common/Checkbox";
 import { saveThemeForCourse, saveThemeVariables, getThemePresets, saveThemePreset, applyThemePreset, getThemePresetParentTheme, renameThemePreset, deleteThemePreset, getThemeTypeVariablesSchemaByLabel, type ThemePreset } from "../../api/adaptAuthoring";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import InfoIcon, { InfoFieldLabel } from "../../components/common/InfoIcon";
@@ -62,7 +63,7 @@ export const THEME_PREVIEW_INFO = {
   title: "Info",
   livePreviewLabel: "Live Preview",
   livePreviewText:
-    "The live preview shows how heading and paragraph fonts, text colours (including font, heading, instruction, and link styles), and background colours for pages, articles, blocks, and components will appear. It also reflects navigation background settings and progress fill colours. Please note that preview colours may differ slightly from the final rendered output, as text colours are adjusted during course preview to ensure optimal visual consistency.",
+    "The live preview shows how heading and paragraph fonts, text colours (including font, heading, instruction, and link styles), and background colours for pages, sections, content groups, and components will appear. It also reflects navigation background settings and progress fill colours. Please note that preview colours may differ slightly from the final rendered output, as text colours are adjusted during course preview to ensure optimal visual consistency.",
   accessibilityLabel: "Accessibility",
   accessibilityText:
     "Colour contrast is automatically checked across navigation elements, menus, notify pop‑ups, and drawers to ensure accessibility compliance. During course preview, text colours may be modified to maintain proper contrast ratios, which can result in slight variations from the initial preview.",
@@ -500,19 +501,8 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
                 { key: "hidePartiallyCorrect",      label: "Hide partially correct feedback on the question and result topic" },
               ] as { key: keyof typeof componentConfig; label: string }[]
             ).map(({ key, label }) => (
-              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg hover:bg-[var(--life-neutral-020)] cursor-pointer group">
-                <div
-                  onClick={() => toggleConfig(key)}
-                  className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                    componentConfig[key] ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-                  }`}
-                >
-                  {componentConfig[key] && (
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                  )}
-                </div>
+              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group">
+                <span className="contents" onClick={() => toggleConfig(key)}><CheckboxIndicator checked={!!(componentConfig[key])} /></span>
                 <span className="text-xs text-[var(--life-neutral-700)] leading-snug">{label}</span>
               </label>
             ))}
@@ -1138,7 +1128,7 @@ function LifeListField({
             <button
               type="button"
               onClick={() => onRemove(index)}
-              className="life-btn life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] hover:!bg-[var(--life-critical-050)]"
+              className="life-btn life-btn--danger-outline"
             >
               Remove
             </button>
@@ -2090,7 +2080,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
               <div style={{ maxWidth: '560px', margin: '0 auto' }}>
                 <div style={{ padding: '6px 0 14px', backgroundColor: pageHeaderPreviewBg }}>
                   <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: titleSize || '3rem', fontWeight: 700, color: previewDarkMode ? '#ffffff' : pageHeaderTitleColor, lineHeight: 1.2, marginBottom: '2rem' }}>
-                    New Topic Title
+                    Topic Title
                   </div>
                   <div style={{ fontFamily: `${paragraphFont}, sans-serif`, color: previewDarkMode ? textColor : pageHeaderSubtitleColor, fontSize: `${paragraphSize.size}rem`, lineHeight: 1.45 }}>
                     Topic subtitle
@@ -2105,17 +2095,17 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
 
                 <div style={{ border: `1px solid ${previewDarkMode ? '#4b5563' : '#d1d5db'}`, borderRadius: '10px', background: articlePreviewBg, padding: `${articleTop}px 12px ${articleBottom}px`, marginTop: '10px' }}>
                   <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: `${articleSize.size}rem`, fontWeight: 700, color: headingColor, lineHeight: 1.2, marginBottom: '1rem' }}>
-                    New Article Title
+                    Section Title
                   </div>
 
                   <div style={{ border: `1px solid ${previewDarkMode ? '#4b5563' : '#9fc9dd'}`, borderRadius: '10px', background: blockPreviewBg, padding: `${blockTop}px 12px ${blockBottom}px`, marginTop: '10px' }}>
                     <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: `${blockSize.size}rem`, fontWeight: 700, color: headingColor, lineHeight: 1.2, marginBottom: '1rem' }}>
-                      New Block Title
+                      Content Group Title
                     </div>
 
                     <div style={{ border: `1px solid ${previewDarkMode ? '#6b7280' : '#d1d5db'}`, borderRadius: '10px', background: componentPreviewBg, padding: '12px', marginTop: '10px', boxShadow: previewDarkMode ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.05)' }}>
                       <div style={{ fontFamily: `${headingFont}, sans-serif`, fontSize: `${componentSize.size}rem`, fontWeight: 700, color: headingColor, lineHeight: 1.2, marginBottom: '1rem' }}>
-                        New Component Title
+                        Component Title
                       </div>
                       <div style={{ fontFamily: `${paragraphFont}, sans-serif`, fontSize: `${paragraphSize.size}rem`, color: textColor, marginBottom: '1rem' }}>
                         Body text
@@ -3233,7 +3223,7 @@ function ManagePresetsModal({
                     <button
                       type="button"
                       onClick={cancelEdit}
-                      className="text-xs px-3 py-1.5 border border-[var(--life-neutral-200)] text-[var(--life-neutral-600)] rounded-md hover:bg-[var(--life-neutral-020)] transition-colors"
+                      className="life-btn life-btn--secondary life-btn--sm"
                     >
                       Cancel
                     </button>
@@ -3259,7 +3249,7 @@ function ManagePresetsModal({
                       onClick={() => { setConfirmDeleteTarget(preset); cancelEdit(); }}
                       title="Delete preset"
                       disabled={deletingId === preset._id}
-                      className="life-btn life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] hover:!bg-[var(--life-critical-050)]"
+                      className="life-btn life-btn--danger-outline"
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>

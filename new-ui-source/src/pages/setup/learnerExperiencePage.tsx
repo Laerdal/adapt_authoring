@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import InfoIcon, { InfoFieldLabel, shouldRenderFieldInfoIcon } from "../../components/common/InfoIcon";
+import { CheckboxIndicator } from "../../components/common/Checkbox";
 import AssetPickerModal from "../../components/common/AssetPickerModal";
 import RichTextEditor from "../../components/common/RichTextEditor";
 import { tagAssetForAiTutor } from "../../api/adaptAuthoring";
@@ -559,22 +560,9 @@ function LrCheckList<T extends string>({
         return (
           <label
             key={value}
-            className="flex items-start gap-3 py-2 px-2 rounded-lg hover:bg-[var(--life-neutral-020)] cursor-pointer group"
+            className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group"
           >
-            <div
-              onClick={() => toggle(value)}
-              className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                checked
-                  ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]"
-                  : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-              }`}
-            >
-              {checked && (
-                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-              )}
-            </div>
+            <span className="contents" onClick={() => toggle(value)}><CheckboxIndicator checked={!!(checked)} /></span>
             <span className="text-sm text-[var(--life-neutral-700)] leading-snug">
               {label}
               {help && <span className="block mt-1"><LrHelp>{help}</LrHelp></span>}

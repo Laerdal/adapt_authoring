@@ -32,15 +32,16 @@ function CheckboxRow({
   hint?: string;
 }) {
   return (
-    <label className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer select-none group hover:bg-[var(--life-neutral-020)]">
+    <label className="flex items-start gap-2 py-2 px-2 cursor-pointer select-none group">
       <input
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         aria-label={label}
-        className="life-check mt-0.5"
+        className="sr-only peer"
       />
-      <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{label}{hint ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}</span>
+<CheckboxIndicator checked={!!(checked)} />
+      <span className="text-[13px] text-[var(--life-neutral-850)] leading-snug">{label}{hint ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}</span>
     </label>
   );
 }

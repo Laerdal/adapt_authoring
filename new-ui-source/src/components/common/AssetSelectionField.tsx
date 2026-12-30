@@ -106,7 +106,7 @@ export default function AssetSelectionField({
           <button type="button" onClick={onPickAsset} className="life-btn life-btn--secondary flex-1 min-w-[96px]">
             Change Asset
           </button>
-          <button type="button" onClick={onClear} className="life-btn life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] hover:!bg-[var(--life-critical-050)] flex-1 min-w-[96px]">
+          <button type="button" onClick={onClear} className="life-btn life-btn--danger-outline flex-1 min-w-[96px]">
             Remove Asset
           </button>
         </div>
