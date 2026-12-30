@@ -860,7 +860,7 @@ export function CdnDeploymentPage({
                                       type="button"
                                       disabled={isLatest}
                                       onClick={() => setExpiryTarget((t) => (t === entry.entry ? null : entry.entry))}
-                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] enabled:hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
+                                      className="life-btn life-btn--secondary life-btn--sm"
                                     >
                                       Set Expiry
                                     </button>

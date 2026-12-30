@@ -88,7 +88,7 @@ export default function BlockSettingsPanel({
         <button
           type="button"
           onClick={onCopy}
-          className="flex-1 px-3 py-2 text-sm font-medium text-[var(--life-neutral-700)] border border-[var(--life-neutral-200)] rounded-lg hover:bg-[var(--life-neutral-020)] transition-colors"
+          className="life-btn life-btn--secondary flex-1"
         >
           Copy Block
         </button>

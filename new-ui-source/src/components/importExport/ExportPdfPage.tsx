@@ -710,7 +710,7 @@ export default function ExportPdfPage({
             type="button"
             disabled={saving || exporting || loading}
             onClick={() => void handleExportAsPdf()}
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--life-primary-500)] px-6 text-sm font-bold text-white transition-colors enabled:hover:bg-[var(--life-primary-600)]"
+            className="life-btn life-btn--primary"
           >
             <DownloadIcon />
             {exporting ? "Exporting..." : "Export as PDF"}
@@ -736,7 +736,7 @@ export default function ExportPdfPage({
               type="button"
               onClick={handleCancel}
               disabled={saving}
-              className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded-lg enabled:hover:bg-[var(--life-neutral-020)] disabled:opacity-50 transition-colors"
+              className="life-btn life-btn--secondary"
             >
               Cancel
             </button>

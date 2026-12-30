@@ -3233,7 +3233,7 @@ function ManagePresetsModal({
                     <button
                       type="button"
                       onClick={cancelEdit}
-                      className="text-xs px-3 py-1.5 border border-[var(--life-neutral-200)] text-[var(--life-neutral-600)] rounded-md hover:bg-[var(--life-neutral-020)] transition-colors"
+                      className="life-btn life-btn--secondary life-btn--sm"
                     >
                       Cancel
                     </button>

@@ -79,7 +79,7 @@ export default function ErrorDialog({
             <button
               type="button"
               onClick={onSecondary ?? onClose}
-              className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded-lg hover:bg-[var(--life-neutral-020)] transition-colors cursor-pointer"
+              className="life-btn life-btn--secondary"
             >
               {secondaryLabel}
             </button>
@@ -87,7 +87,7 @@ export default function ErrorDialog({
           <button
             type="button"
             onClick={onPrimary ?? onClose}
-            className="px-5 py-2 text-sm font-semibold text-white bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-600)] rounded-lg transition-colors cursor-pointer"
+            className="life-btn life-btn--primary"
           >
             {primaryLabel}
           </button>

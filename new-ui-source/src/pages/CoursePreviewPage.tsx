@@ -485,7 +485,7 @@ export default function CoursePreviewPage() {
                     ? "Edit text on this page"
                     : "Open a course page to edit text"
               }
-              className="h-9 px-4 rounded-[8px] border border-[var(--life-neutral-200)] bg-white text-[var(--life-neutral-850)] text-[13px] font-bold enabled:hover:bg-[var(--life-neutral-020)] enabled:hover:border-[#c4cfda] active:bg-[var(--life-neutral-100)] transition-colors cursor-pointer inline-flex items-center disabled:bg-[var(--life-neutral-100)] disabled:text-[var(--life-neutral-400)] disabled:cursor-not-allowed disabled:hover:bg-[var(--life-neutral-100)] disabled:hover:border-[var(--life-neutral-200)]"
+              className="life-btn life-btn--secondary"
             >
               Quick Edit
             </button>
@@ -495,14 +495,14 @@ export default function CoursePreviewPage() {
                 type="button"
                 onClick={saveQuickEdit}
                 disabled={!quickEditDirty || quickEditSaving}
-                className="h-9 px-4 rounded-[8px] bg-[var(--life-primary-500)] text-white text-[13px] font-bold enabled:hover:bg-[var(--life-primary-700)] transition-colors cursor-pointer inline-flex items-center disabled:bg-[var(--life-neutral-100)] disabled:text-[var(--life-neutral-400)] disabled:cursor-not-allowed"
+                className="life-btn life-btn--primary"
               >
                 {quickEditSaving ? "Saving..." : "Save"}
               </button>
               <button
                 type="button"
                 onClick={finishQuickEdit}
-                className="h-9 px-4 rounded-[8px] border border-[var(--life-neutral-200)] bg-white text-[var(--life-neutral-700)] text-[13px] font-bold hover:bg-[var(--life-neutral-020)] hover:border-[#c4cfda] transition-colors cursor-pointer inline-flex items-center"
+                className="life-btn life-btn--secondary"
               >
                  Exit Editing
               </button>
@@ -553,7 +553,7 @@ export default function CoursePreviewPage() {
                 type="button"
                 onClick={retryPreview}
                 disabled={retrying}
-                className="h-9 px-4 rounded-[8px] bg-[var(--life-primary-500)] text-white text-[13px] font-bold enabled:hover:bg-[var(--life-primary-700)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="life-btn life-btn--primary"
               >
                 {retrying ? "Generating preview…" : "Try again"}
               </button>

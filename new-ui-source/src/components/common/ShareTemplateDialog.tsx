@@ -108,8 +108,8 @@ export default function ShareTemplateDialog({ template, onSave, onClose }: {
         {error && <p role="alert" className="text-sm text-[var(--life-critical-600)]">{error}</p>}
       </div>
       <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-[var(--life-neutral-100)]">
-        <button type="button" disabled={saving} onClick={onClose} className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] border border-[var(--life-neutral-200)] rounded-lg enabled:hover:bg-[var(--life-neutral-020)] disabled:opacity-40">Cancel</button>
-        <button type="button" disabled={saving || (!isShared && (loading || loadError))} onClick={() => void save()} className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-[var(--life-primary-500)] enabled:hover:bg-[var(--life-primary-600)] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg">
+        <button type="button" disabled={saving} onClick={onClose} className="life-btn life-btn--secondary">Cancel</button>
+        <button type="button" disabled={saving || (!isShared && (loading || loadError))} onClick={() => void save()} className="life-btn life-btn--primary">
           <Share2 size={15} />{saving ? 'Saving...' : 'Share'}
         </button>
       </div>

@@ -573,7 +573,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-2 rounded-lg border border-[#d1d5db] bg-white px-4 py-2 text-sm font-medium text-[#111827] hover:bg-[#f9fafb] transition-colors"
+                    className="life-btn life-btn--secondary"
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -590,7 +590,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                     type="button"
                     onClick={generateObjectives}
                     disabled={!description.trim() || busy || sourcesReading}
-                    className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] enabled:hover:bg-[#245c8f] disabled:bg-[#e5e7eb] disabled:text-[#9ca3af] disabled:cursor-not-allowed rounded-lg transition-colors"
+                    className="life-btn life-btn--primary"
                   >
                     {busy ? "Generating..." : "Generate objectives"}
                   </button>
@@ -639,7 +639,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                 <p className="text-xs text-[#6b7280] mt-1.5">Leave blank and AI will suggest a title from your description.</p>
               </div>
               <div className="mt-2">
-                <button type="button" onClick={onClose} className="rounded-lg border border-[#d1d5db] px-5 py-2.5 text-sm font-medium text-[#111827] hover:bg-[#f9fafb] transition-colors">
+                <button type="button" onClick={onClose} className="life-btn life-btn--secondary">
                   &larr; Cancel
                 </button>
               </div>
@@ -710,10 +710,10 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   <p className="font-semibold">Replace your edited objectives?</p>
                   <p className="mt-0.5">Regenerating writes a new list over the current one, including anything you edited, added or removed. Edits aren't saved anywhere, so they can't be brought back.</p>
                   <div className="mt-2 flex gap-2">
-                    <button type="button" onClick={() => void regenerateObjectives()} className="rounded-lg bg-[#2d6fa8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#245c8f]">
+                    <button type="button" onClick={() => void regenerateObjectives()} className="life-btn life-btn--primary life-btn--sm">
                       Replace with new objectives
                     </button>
-                    <button type="button" onClick={() => setConfirmRegenerate(false)} className="rounded-lg border border-[#d1d5db] bg-white px-3 py-1.5 text-xs font-semibold text-[#374151] hover:bg-[#f9fafb]">
+                    <button type="button" onClick={() => setConfirmRegenerate(false)} className="life-btn life-btn--secondary life-btn--sm">
                       Keep my edits
                     </button>
                   </div>
@@ -727,7 +727,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   type="button"
                   onClick={goToSetup}
                   disabled={objectives.filter((o) => o.trim()).length === 0}
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] enabled:hover:bg-[#245c8f] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  className="life-btn life-btn--primary"
                 >
                   Continue &rarr;
                 </button>
@@ -856,7 +856,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   type="button"
                   onClick={generatePlan}
                   disabled={busy}
-                  className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] enabled:hover:bg-[#245c8f] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  className="life-btn life-btn--primary"
                 >
                   {busy ? "Generating storyboard..." : "✨ Generate storyboard"}
                 </button>
@@ -920,7 +920,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         type="button"
                         onClick={() => decidePlan(false)}
                         disabled={busy}
-                        className="px-4 py-2.5 text-sm font-semibold text-[#374151] bg-white border border-[#d1d5db] rounded-lg enabled:hover:bg-[#f9fafb] disabled:opacity-40"
+                        className="life-btn life-btn--secondary"
                       >
                         Cancel
                       </button>
@@ -941,7 +941,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                 <div className="px-4 py-3 rounded-lg bg-[#fffbeb] border border-[#fde68a] text-sm text-[#92400e]">
                   <p className="font-semibold">The course was created, but {imageOutcome.failed.length} picture{imageOutcome.failed.length === 1 ? "" : "s"} could not be added.</p>
                   <p className="mt-1 text-xs">{imageOutcome.failed.map((f) => `${f.label}: ${f.reason}`).join("; ")}. Add {imageOutcome.failed.length === 1 ? "it" : "them"} by hand in the editor.</p>
-                  <button type="button" onClick={() => courseIdRef.current && onComplete(courseIdRef.current)} className="mt-3 rounded-lg bg-[#2d6fa8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#245c8f]">
+                  <button type="button" onClick={() => courseIdRef.current && onComplete(courseIdRef.current)} className="life-btn life-btn--primary mt-3">
                     Open the storyboard
                   </button>
                 </div>

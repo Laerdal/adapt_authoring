@@ -1785,7 +1785,7 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
                   <p className="text-[11px] text-[var(--life-neutral-400)]">PNG, SVG or JPG</p>
                 </div>
                 <div className="flex gap-1.5 shrink-0">
-                  <button type="button" onClick={() => pickFile((u) => set("logoUrl", u))} className="text-xs px-2.5 py-1.5 border border-[var(--life-neutral-200)] rounded-lg text-[var(--life-neutral-700)] hover:bg-[var(--life-neutral-050)] transition-colors">Replace</button>
+                  <button type="button" onClick={() => pickFile((u) => set("logoUrl", u))} className="life-btn life-btn--secondary life-btn--sm">Replace</button>
                   <button type="button" onClick={() => set("logoUrl", null)} className="text-xs px-2.5 py-1.5 border border-[#fca5a5] rounded-lg text-[var(--life-critical-600)] hover:bg-[var(--life-critical-050)] transition-colors">Remove</button>
                 </div>
               </div>
