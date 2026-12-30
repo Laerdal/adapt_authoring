@@ -102,6 +102,43 @@ export function loadCKEditor5In(targetWindow: Window): Promise<void> {
         targetDocument.head.appendChild(style);
       }
 
+      // Canvas iframe only: the Find and replace popup grows when "Advanced
+      // options" expands and gets clipped by the bottom of the iframe. Cap
+      // its height to the room left in the visible canvas and let it scroll.
+      // CSS alone can't know that room, so recompute on DOM changes.
+      if (!isTop && !(targetDocument as any).__adaptFindReplaceFit) {
+        (targetDocument as any).__adaptFindReplaceFit = true;
+        const margin = 12;
+        let rafId = 0;
+        const fit = () => {
+          rafId = 0;
+          targetDocument.querySelectorAll<HTMLElement>(".ck-find-and-replace-form").forEach((form) => {
+            if (form.getClientRects().length === 0) return;
+            const top = form.getBoundingClientRect().top;
+            const available = Math.max(160, Math.floor(targetWindow.innerHeight - top - margin));
+            const next = `${available}px`;
+            if (form.style.maxHeight !== next) form.style.maxHeight = next;
+            if (form.style.overflowY !== "auto") form.style.overflowY = "auto";
+          });
+        };
+        const schedule = () => {
+          if (!rafId) rafId = targetWindow.requestAnimationFrame(fit);
+        };
+        const startObserving = () => {
+          if (!targetDocument.body) return;
+          new MutationObserver(schedule).observe(targetDocument.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["class"],
+          });
+          targetWindow.addEventListener("resize", schedule);
+          targetWindow.addEventListener("scroll", schedule, true);
+        };
+        if (targetDocument.body) startObserving();
+        else targetDocument.addEventListener("DOMContentLoaded", startObserving, { once: true });
+      }
+
       if (!targetDocument.querySelector('script[type="importmap"]')) {
         const importMap = targetDocument.createElement("script");
         importMap.type = "importmap";

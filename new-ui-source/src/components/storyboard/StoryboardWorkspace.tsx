@@ -740,9 +740,11 @@ export default function StoryboardWorkspace({
             aria-label="Show contents"
             title="Expand contents"
             onClick={() => setShowContents(true)}
-            className="grid w-9 shrink-0 place-items-start border-r pt-3 text-muted-foreground hover:bg-muted"
+            className="flex w-9 shrink-0 flex-col items-center border-r pt-[14px] text-muted-foreground hover:bg-muted"
           >
-            <PanelLeftOpen className="h-4 w-4" />
+            <span className="grid h-8 w-8 place-items-center">
+              <PanelLeftOpen className="h-4 w-4" />
+            </span>
           </button>
         )}
 
@@ -848,9 +850,11 @@ export default function StoryboardWorkspace({
             aria-label="Show review center"
             title="Expand review center"
             onClick={() => setShowReview(true)}
-            className="grid w-9 shrink-0 place-items-start border-l pt-3 text-muted-foreground hover:bg-muted"
+            className="flex w-9 shrink-0 flex-col items-center border-l pt-[14px] text-muted-foreground hover:bg-muted"
           >
-            <PanelRightOpen className="h-4 w-4" />
+            <span className="grid h-8 w-8 place-items-center">
+              <PanelRightOpen className="h-4 w-4" />
+            </span>
           </button>
         )}
       </div>

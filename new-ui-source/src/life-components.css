@@ -141,7 +141,7 @@
     font-family: var(--font-family-primary); font-size: var(--text-p); font-weight: var(--font-weight-medium); color: var(--life-neutral-850);
     transition: background-color 120ms ease;
   }
-  .life-accordion-trigger:hover { background: var(--life-neutral-020); }
+  .life-accordion-trigger:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-020); }
   .life-accordion-trigger:active { background: var(--life-neutral-050); }
   .life-accordion-trigger[aria-expanded="true"] { background: var(--life-primary-020); color: var(--life-primary-700); }
   .life-accordion-trigger:focus-visible { outline: 2px solid var(--life-primary-400); outline-offset: -2px; }
@@ -198,7 +198,7 @@
     transition: background-color 120ms ease, color 120ms ease;
   }
   .life-nav-item .life-nav-icon { color: var(--life-neutral-500); }
-  .life-nav-item:hover { background: var(--life-neutral-050); color: var(--life-neutral-850); }
+  .life-nav-item:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-050); color: var(--life-neutral-850); }
   .life-nav-item:active { background: var(--life-neutral-100); }
   .life-nav-item[aria-current="page"] { background: var(--life-primary-100); color: var(--life-primary-700); font-weight: var(--font-weight-medium); }
   .life-nav-item[aria-current="page"] .life-nav-icon { color: var(--life-primary-700); }
@@ -271,7 +271,7 @@
     height: 32px; padding: 0 8px; background: var(--life-base-white); border: 1px solid var(--life-neutral-300); border-radius: var(--radius-md);
     font-size: var(--text-p); color: var(--life-neutral-850); cursor: pointer;
   }
-  .life-select:hover { border-color: var(--life-neutral-500); }
+  .life-select:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--life-neutral-500); }
   .life-select:focus { outline: none; border-color: var(--life-primary-500); box-shadow: 0 0 0 3px var(--life-primary-100); }
 
   /* Checkbox box — for custom role="checkbox" buttons (Checkbox.tsx covers native inputs).
@@ -313,7 +313,7 @@
     letter-spacing: .08em; text-transform: uppercase; color: var(--life-neutral-600);
     transition: color 120ms ease, background-color 120ms ease;
   }
-  .life-navrail-group:hover { background: var(--life-neutral-020); color: var(--life-neutral-850); }
+  .life-navrail-group:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-020); color: var(--life-neutral-850); }
   .life-navrail-group[data-active="true"] { color: var(--life-primary-600); }
   .life-navrail-item {
     position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 20px;
@@ -322,7 +322,7 @@
     transition: background-color 120ms ease, color 120ms ease;
   }
   .life-navrail-item::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; border-radius: 0 2px 2px 0; }
-  .life-navrail-item:hover { background: var(--life-neutral-050); color: var(--life-neutral-850); }
+  .life-navrail-item:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--life-neutral-050); color: var(--life-neutral-850); }
   .life-navrail-item:active { background: var(--life-neutral-100); }
   .life-navrail-item[aria-current="page"] { background: var(--life-primary-100); color: var(--life-primary-700); font-weight: var(--font-weight-medium); }
   .life-navrail-item[aria-current="page"]::before { background: var(--life-primary-500); }

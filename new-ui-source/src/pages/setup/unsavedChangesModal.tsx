@@ -51,7 +51,7 @@ export function UnsavedChangesModal({
             aria-label="Close unsaved changes popup"
             onClick={onClose}
             disabled={isSaving}
-            className="w-8 h-8 shrink-0 flex items-center justify-center rounded-[8px] border border-transparent bg-white text-[var(--life-neutral-400)] transition-colors cursor-pointer hover:bg-[var(--life-critical-050)] hover:text-[var(--life-critical-600)] hover:border-[var(--life-critical-050)] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-8 h-8 shrink-0 flex items-center justify-center rounded-[8px] border border-transparent bg-white text-[var(--life-neutral-400)] transition-colors cursor-pointer enabled:hover:bg-[var(--life-critical-050)] enabled:hover:text-[var(--life-critical-600)] enabled:hover:border-[var(--life-critical-050)] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" />
@@ -65,7 +65,7 @@ export function UnsavedChangesModal({
             type="button"
             onClick={onDiscard}
             disabled={isSaving}
-            className="flex-1 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--life-neutral-700)] bg-[var(--life-neutral-050)] hover:bg-[var(--life-neutral-100)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="life-btn life-btn--secondary flex-1"
           >
             {discardLabel}
           </button>
@@ -74,7 +74,7 @@ export function UnsavedChangesModal({
               type="button"
               onClick={onStay}
               disabled={isSaving}
-              className="life-btn life-btn--secondary"
+              className="life-btn life-btn--secondary flex-1"
             >
               {stayLabel}
             </button>
@@ -83,7 +83,7 @@ export function UnsavedChangesModal({
             type="button"
             onClick={onSave}
             disabled={isSaving}
-            className="life-btn life-btn--primary"
+            className="life-btn life-btn--primary flex-1"
           >
             {isSaving ? savingLabel : saveLabel}
           </button>

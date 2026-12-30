@@ -633,7 +633,7 @@ export default function ExportPwaDialog({
                   aria-invalid={iconMessage ? true : undefined}
                   aria-describedby={iconMessage ? "pwa-app-icon-error pwa-app-icon-help" : "pwa-app-icon-help"}
                   onChange={handleIconChange}
-                  className="life-field h-auto py-1.5 text-xs cursor-pointer file:mr-3 file:cursor-pointer file:rounded-[var(--radius-md)] file:border-0 file:bg-[var(--life-primary-100)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--life-primary-700)] hover:file:bg-[var(--life-primary-200)] disabled:cursor-not-allowed disabled:file:cursor-not-allowed disabled:file:bg-[var(--life-neutral-100)] disabled:file:text-[var(--life-neutral-500)]"
+                  className="life-field h-auto py-1.5 text-xs cursor-pointer file:mr-3 file:cursor-pointer file:rounded-[var(--radius-md)] file:border-0 file:bg-[var(--life-primary-100)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--life-primary-700)] enabled:hover:file:bg-[var(--life-primary-200)] disabled:cursor-not-allowed disabled:file:cursor-not-allowed disabled:file:bg-[var(--life-neutral-100)] disabled:file:text-[var(--life-neutral-500)]"
                 />
                 <span id="pwa-app-icon-help" className={fieldNote}>
                   Optional. Use a square image or keep the default icon.

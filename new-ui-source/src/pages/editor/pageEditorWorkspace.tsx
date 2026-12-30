@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Replace } from "lucide-react";
@@ -602,6 +602,84 @@ function isBehaviourFieldRequired(fieldSchema: BehaviourFieldSchema): boolean {
   return Array.isArray(fieldSchema.validators) && fieldSchema.validators.includes("required");
 }
 
+// Same emptiness test as the old tool's Backbone-Forms `required` validator
+// (frontend/src/libraries/backbone-forms.js, validators.required): null,
+// undefined, false, "" or whitespace-only (jQuery $.trim) all fail. Arrays are
+// stringified like $.trim does, so an empty array fails; a plain object never
+// does ($.trim(obj) === "[object Object]").
+function isClassicRequiredValueEmpty(value: unknown): boolean {
+  if (value === null || value === undefined || value === false || value === "") return true;
+  if (typeof value === "object" && !Array.isArray(value)) return false;
+  return String(value).trim() === "";
+}
+
+// Walks a component's Behaviour schema against its saved properties and
+// returns the display path of every visible field that has the "required"
+// validator but is empty — including fields nested in objects and in each
+// array item (e.g. every Accordion item's title/body). Fields hidden by a
+// conditional rule are skipped, exactly as the form hides them.
+function collectMissingRequiredBehaviourFields(
+  schema: Record<string, BehaviourFieldSchema> | undefined,
+  values: unknown,
+  options: { excludedKeys?: (key: string) => boolean; labelPrefix?: string; pathPrefix?: string } = {}
+): Array<{ label: string; path: string }> {
+  if (!schema) return [];
+  const record = values && typeof values === "object" && !Array.isArray(values) ? (values as Record<string, unknown>) : {};
+  const context = flattenBehaviourSchema(schema, record);
+  const keys = filterVisibleBehaviourFieldKeys(
+    Object.keys(schema).filter((key) => {
+      const fieldSchema = schema[key];
+      return !!fieldSchema && !fieldSchema.editorOnly && !options.excludedKeys?.(key);
+    }),
+    context
+  );
+  const missing: Array<{ label: string; path: string }> = [];
+  keys.forEach((key) => {
+    const fieldSchema = schema[key];
+    const label = `${options.labelPrefix ?? ""}${fieldSchema.title || formatBehaviourFieldName(key)}`;
+    const fieldPath = `${options.pathPrefix ?? ""}${key}`;
+    const value = resolveBehaviourFieldValue(fieldSchema, record[key]);
+    if (fieldSchema.type === "object" && fieldSchema.properties) {
+      missing.push(...collectMissingRequiredBehaviourFields(fieldSchema.properties, value, { labelPrefix: `${label} › `, pathPrefix: `${fieldPath}.` }));
+      return;
+    }
+    if (isBehaviourFieldRequired(fieldSchema) && isClassicRequiredValueEmpty(value)) {
+      missing.push({ label, path: fieldPath });
+      return;
+    }
+    if (fieldSchema.type === "array" && fieldSchema.items?.properties && Array.isArray(value)) {
+      value.forEach((item, index) => {
+        missing.push(
+          ...collectMissingRequiredBehaviourFields(fieldSchema.items!.properties, item, { labelPrefix: `${label} ${index + 1} › `, pathPrefix: `${fieldPath}[${index}].` })
+        );
+      });
+    }
+  });
+  return missing;
+}
+
+// Paths of Behaviour fields that failed the last required-field check for the
+// component being edited (same path strings BehaviourField uses). `token`
+// changes on every failed save so collapsed list items / groups that hold an
+// invalid field re-open each time.
+type RequiredErrorState = { token: number; paths: ReadonlySet<string> };
+const NO_REQUIRED_ERRORS: RequiredErrorState = { token: 0, paths: new Set<string>() };
+const RequiredErrorContext = createContext<RequiredErrorState>(NO_REQUIRED_ERRORS);
+
+type RequiredSaveLevel = "topic" | "section" | "contentGroup" | "component";
+type RequiredIssue = {
+  level: RequiredSaveLevel;
+  pageId: string;
+  articleId?: string;
+  blockId?: string;
+  id: string;
+  name: string;
+  fields: string[];
+  // Paths to highlight: Behaviour field paths, plus "__linkText" for a topic.
+  paths: string[];
+  inBehaviour: boolean;
+};
+
 type BehaviourAssetPath = { path: string; value: string };
 
 // Walks a component's Behaviour schema together with its saved
@@ -794,7 +872,27 @@ function pickBehaviourItemTitle(item: unknown, itemSchema: BehaviourFieldSchema 
   return `Item ${index + 1}`;
 }
 
-function BehaviourField({
+// Wraps the real field so an empty required field is flagged with a red
+// border (see [data-required-invalid] in index.css) — only when it is wrapped,
+// so every other field renders exactly as before.
+function BehaviourField(props: BehaviourFieldProps) {
+  const { paths } = useContext(RequiredErrorContext);
+  const inner = <BehaviourFieldInner {...props} />;
+  return paths.has(props.path) ? <div data-required-invalid="true">{inner}</div> : inner;
+}
+
+type BehaviourFieldProps = {
+  path: string;
+  fieldName: string;
+  fieldSchema: BehaviourFieldSchema;
+  value: unknown;
+  onChange: (path: string, value: unknown) => void;
+  assetContext?: BehaviourAssetContext;
+  conditionalContext?: ConditionalContext;
+  getArrayItemDefaults?: (path: string, itemSchema: BehaviourFieldSchema | undefined) => Record<string, unknown>;
+};
+
+function BehaviourFieldInner({
   path,
   fieldName,
   fieldSchema,
@@ -823,6 +921,20 @@ function BehaviourField({
   // Only used by the "array" branch below, but declared unconditionally per
   // the rules of hooks — one open item at a time, per array field instance.
   const [openItemIndex, setOpenItemIndex] = useState<number | null>(null);
+  const requiredErrors = useContext(RequiredErrorContext);
+  // After a failed save, open the first list item that holds an empty
+  // required field so the highlighted field is actually visible.
+  useEffect(() => {
+    if (type !== "array" || !requiredErrors.token) return;
+    let target: number | null = null;
+    requiredErrors.paths.forEach((errorPath) => {
+      if (target !== null || !errorPath.startsWith(`${path}[`)) return;
+      const match = /^\[(\d+)\]/.exec(errorPath.slice(path.length));
+      if (match) target = Number(match[1]);
+    });
+    if (target !== null) setOpenItemIndex(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requiredErrors.token]);
 
   if (type === "object" && fieldSchema.properties) {
     const objectValue = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -884,8 +996,13 @@ function BehaviourField({
         </TopicEnabledNestedAccordion>
       );
     }
+    const hasRequiredErrorInside = Array.from(requiredErrors.paths).some((errorPath) => errorPath.startsWith(`${path}.`));
     return (
-      <TopicNestedAccordion title={<span className="inline-flex items-center gap-1.5">{label}{hint ? <InfoIcon label={label} hint={hint} /> : null}{isRequired && <span className="text-[var(--life-critical-600)] ml-0.5">*</span>}</span>}>
+      <TopicNestedAccordion
+        key={hasRequiredErrorInside ? `required-error-${requiredErrors.token}` : "default"}
+        defaultOpen={hasRequiredErrorInside}
+        title={<span className="inline-flex items-center gap-1.5">{label}{hint ? <InfoIcon label={label} hint={hint} /> : null}{isRequired && <span className="text-[var(--life-critical-600)] ml-0.5">*</span>}</span>}
+      >
         {fields}
       </TopicNestedAccordion>
     );
@@ -1992,6 +2109,7 @@ function TopicTextInput({
   type = "text",
   readOnly = false,
   required = false,
+  invalid = false,
 }: {
   label: string;
   hint?: string;
@@ -2001,6 +2119,7 @@ function TopicTextInput({
   type?: "text" | "number";
   readOnly?: boolean;
   required?: boolean;
+  invalid?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -2012,6 +2131,7 @@ function TopicTextInput({
         placeholder={placeholder}
         readOnly={readOnly}
         aria-label={label}
+        aria-invalid={invalid || undefined}
         className="life-field read-only:bg-[var(--life-neutral-020)] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
       />
     </div>
@@ -12275,6 +12395,105 @@ export default function CourseEditor({
     setDirtyNodeKeys((prev) => ({ ...prev, [`component:${componentId}`]: true }));
   }
 
+  // Node whose empty required fields are highlighted after a blocked save.
+  const [requiredErrorNode, setRequiredErrorNode] = useState<{ level: RequiredSaveLevel; id: string; token: number } | null>(null);
+
+  // Required-field check for ONE node against the given draft pages — shared
+  // by the save guard and the live highlight (so a red border disappears as
+  // soon as its field is filled).
+  function getRequiredIssue(pagesList: typeof contentPages, level: RequiredSaveLevel, id: string): RequiredIssue | null {
+    const schemaLevelFor: Record<RequiredSaveLevel, EditorContentSchemaLevel> = {
+      topic: "contentobject",
+      section: "article",
+      contentGroup: "block",
+      component: "component",
+    };
+    const isContentFieldRequired = (field: string, fallback: boolean) => {
+      const node = getContentFieldSchema(schemaLevelFor[level], field) as unknown as BehaviourFieldSchema | undefined;
+      return node ? isBehaviourFieldRequired(node) : fallback;
+    };
+    const fields: string[] = [];
+    const paths: string[] = [];
+    let inBehaviour = false;
+    let name = "";
+    let pageId = "";
+    let articleId: string | undefined;
+    let blockId: string | undefined;
+
+    if (level === "topic") {
+      const page = pagesList.find((candidate) => candidate.id === id);
+      if (!page) return null;
+      pageId = page.id;
+      name = page.title;
+      if (isContentFieldRequired("title", true) && isClassicRequiredValueEmpty(page.title)) fields.push("Title");
+      if (isContentFieldRequired("linkText", false) && isClassicRequiredValueEmpty(page.linkText)) {
+        fields.push(getSchemaLabel(getContentFieldSchema("contentobject", "linkText"), "Button link text"));
+        paths.push("__linkText");
+      }
+    } else if (level === "section") {
+      const page = pagesList.find((candidate) => candidate.articles.some((article) => article.id === id));
+      const article = page?.articles.find((candidate) => candidate.id === id);
+      if (!page || !article) return null;
+      pageId = page.id;
+      name = article.title;
+      if (isContentFieldRequired("title", true) && isClassicRequiredValueEmpty(article.title)) fields.push("Title");
+    } else if (level === "contentGroup") {
+      for (const page of pagesList) {
+        for (const article of page.articles) {
+          const block = article.blocks.find((candidate) => candidate.id === id);
+          if (block) {
+            pageId = page.id;
+            articleId = article.id;
+            name = block.title;
+            if (isContentFieldRequired("title", true) && isClassicRequiredValueEmpty(block.title)) fields.push("Title");
+          }
+        }
+      }
+      if (!pageId) return null;
+    } else {
+      let found = false;
+      for (const page of pagesList) {
+        for (const article of page.articles) {
+          for (const block of article.blocks) {
+            const component = block.components.find((candidate) => candidate.id === id);
+            if (!component) continue;
+            found = true;
+            pageId = page.id;
+            articleId = article.id;
+            blockId = block.id;
+            name = component.settings.title ?? "";
+            if (isContentFieldRequired("title", true) && isClassicRequiredValueEmpty(component.settings.title)) fields.push("Title");
+            const componentKey = (component.settings.componentKey || "").toLowerCase();
+            const behaviourMissing = collectMissingRequiredBehaviourFields(
+              componentBehaviourSchemas[componentKey] as Record<string, BehaviourFieldSchema> | undefined,
+              component.settings.properties,
+              { excludedKeys: (field) => COMPONENT_BEHAVIOUR_EXCLUDED_FIELDS.has(field) || (componentKey === "talk" && field === "_animation") }
+            );
+            if (behaviourMissing.length) {
+              // Title lives in General; everything else in Behaviour.
+              inBehaviour = !fields.length;
+              behaviourMissing.forEach((entry) => {
+                fields.push(entry.label);
+                paths.push(entry.path);
+              });
+            }
+          }
+        }
+      }
+      if (!found) return null;
+    }
+
+    if (!fields.length) return null;
+    return { level, pageId, articleId, blockId, id, name: name.trim() || { topic: "Topic", section: "Section", contentGroup: "Content group", component: "Component" }[level], fields, paths, inBehaviour };
+  }
+
+  const requiredHighlight = useMemo<RequiredErrorState>(() => {
+    if (!requiredErrorNode) return NO_REQUIRED_ERRORS;
+    const issue = getRequiredIssue(contentPages, requiredErrorNode.level, requiredErrorNode.id);
+    return issue ? { token: requiredErrorNode.token, paths: new Set(issue.paths) } : NO_REQUIRED_ERRORS;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requiredErrorNode, contentPages, componentBehaviourSchemas, contentSchemaByLevel]);
+
   async function saveDraftChanges(): Promise<boolean> {
     const committedCanvasBodyValues: Array<{ ownerKey: string; fieldPath?: string; html: string }> = [];
     canvasBodyEditorsRef.current.forEach((entry) => {
@@ -12364,6 +12583,47 @@ export default function CourseEditor({
       }
       return null;
     };
+
+    // Classic refuses to save while a "required" field is empty
+    // (editorOriginView.save -> form.validate()). Do the same here, at every
+    // level, before any request goes out, so nothing is partially saved.
+    {
+      const normalizeLevel = (raw: string): RequiredSaveLevel | null =>
+        raw === "topic" ? "topic"
+          : raw === "section" || raw === "article" ? "section"
+            : raw === "contentGroup" || raw === "block" ? "contentGroup"
+              : raw === "component" ? "component" : null;
+      const keysToCheck = new Set<string>();
+      [...Object.keys(dirtyNodeKeys), ...committedCanvasBodyValues.map((value) => value.ownerKey)].forEach((rawKey) => {
+        const [rawLevel, rawId] = rawKey.split(":");
+        const level = normalizeLevel(rawLevel);
+        if (level && rawId) keysToCheck.add(`${level}:${rawId}`);
+      });
+      const issues: RequiredIssue[] = [];
+      for (const key of keysToCheck) {
+        const [level, id] = key.split(":");
+        const issue = getRequiredIssue(pages, level as RequiredSaveLevel, id);
+        if (issue) issues.push(issue);
+      }
+
+      if (issues.length) {
+        const levelNames: Record<RequiredSaveLevel, string> = { topic: "Topic", section: "Section", contentGroup: "Content group", component: "Component" };
+        const [first] = issues;
+        const summary = `${levelNames[first.level]} "${first.name}": ${first.fields.slice(0, 4).join(", ")}${first.fields.length > 4 ? ` and ${first.fields.length - 4} more` : ""}`;
+        const more = issues.length > 1 ? ` (+${issues.length - 1} more item${issues.length > 2 ? "s" : ""})` : "";
+        setEditorToast({ type: "error", message: `Can't save — required fields are empty. ${summary}${more}.` });
+        setRequiredErrorNode({ level: first.level, id: first.id, token: Date.now() });
+        // Came from the unsaved-changes dialog: close it so the user can see
+        // and fix the field; the pending navigation is cancelled.
+        setShowUnsavedChangesModal(false);
+        pendingGuardedActionRef.current = null;
+        if (first.level === "topic") handlePageSelect(first.pageId, "leftPanel");
+        else if (first.level === "section") handleArticleSelect(first.pageId, first.id, "leftPanel");
+        else if (first.level === "contentGroup") handleBlockSelect(first.pageId, first.articleId!, first.id, "leftPanel");
+        else handleSelectComponent(first.pageId, first.articleId!, first.blockId!, first.id, "leftPanel", first.inBehaviour ? "behaviour" : "general");
+        return false;
+      }
+    }
 
     try {
       setIsSavingSelection(true);
@@ -12639,6 +12899,7 @@ export default function CourseEditor({
       setContentPages(pages);
       setSavedContentPages(cloneContentPages(pages));
       setDirtyNodeKeys({});
+      setRequiredErrorNode(null);
       topicBodyTargetRef.current = null;
       // PERF-GUARD:BEGIN editor-canvas-patch-apply | ARCHITECT-OWNED: see .github/PERFORMANCE-GUARD.md before changing this block
       // Patch in place when the plan allows it; ANY failure (or no plan) reloads the canvas as before.
@@ -13763,7 +14024,7 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                             <TopicCheckbox label={getSchemaLabel(getContentFieldSchema("contentobject", "_isHidden"), "Is this hidden?")} hint={getSchemaHint(getContentFieldSchema("contentobject", "_isHidden"))} checked={!!page.isHidden} onChange={(checked) => updatePageData(page.id, { isHidden: checked })} />
                             <TopicCheckbox label={getSchemaLabel(getContentFieldSchema("contentobject", "_isVisible"), "Is this visible?")} hint={getSchemaHint(getContentFieldSchema("contentobject", "_isVisible"))} checked={!!page.isVisible} onChange={(checked) => updatePageData(page.id, { isVisible: checked })} />
                             <TopicTextInput label={getSchemaLabel(getContentFieldSchema("contentobject", "duration"), "Duration")} hint={getSchemaHint(getContentFieldSchema("contentobject", "duration"))} value={page.duration} onChange={(value) => updatePageData(page.id, { duration: value })} />
-                            <TopicTextInput label={getSchemaLabel(getContentFieldSchema("contentobject", "linkText"), "Button link text")} hint={getSchemaHint(getContentFieldSchema("contentobject", "linkText"))} value={page.linkText} onChange={(value) => updatePageData(page.id, { linkText: value })} />
+                            <TopicTextInput label={getSchemaLabel(getContentFieldSchema("contentobject", "linkText"), "Button link text")} hint={getSchemaHint(getContentFieldSchema("contentobject", "linkText"))} invalid={requiredErrorNode?.level === "topic" && requiredErrorNode.id === page.id && requiredHighlight.paths.has("__linkText")} value={page.linkText} onChange={(value) => updatePageData(page.id, { linkText: value })} />
                             <TopicSelect label={getSchemaLabel(getContentFieldSchema("contentobject", "_lockType"), "Menu lock type")} hint={getSchemaHint(getContentFieldSchema("contentobject", "_lockType"))} value={page.lockType} onChange={(value) => updatePageData(page.id, { lockType: value })} options={LOCK_TYPE_OPTIONS} emptyOptionLabel="" />
                             <TopicNumberStepper label={getSchemaLabel(getContentFieldSchemaWithAliases("contentobject", ["_requireCompletionOf"], ["requireCompletionOf"], ["requirecompletionof"]), "Require completion of")} hint={getSchemaHint(getContentFieldSchemaWithAliases("contentobject", ["_requireCompletionOf"], ["requireCompletionOf"], ["requirecompletionof"]))} min={-1} value={page.requireCompletionOf} onChange={(value) => updatePageData(page.id, { requireCompletionOf: value })} />
                             <TopicTextInput
@@ -14567,13 +14828,17 @@ aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
                                     onPickExternal: (assetPath, currentValue, _extensionKey, assetType) => setTopicExternalAssetTarget({ pageId: page.id, target: { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }, initialValue: currentValue, title: "Select External Asset", assetType }),
                                     onClear: (assetPath) => clearTopicAssetSelection(page.id, { scope: "componentProperty", articleId: article.id, blockId: block.id, componentId: component.id, path: assetPath }),
                                   };
-                                  return fieldKeys.map((key) => {
-                                    const fieldSchema = behaviourSchema[key] as BehaviourFieldSchema;
-                                    const fieldValue = resolveBehaviourFieldValue(fieldSchema, componentProperties[key]);
-                                    return (
-                                      <BehaviourField key={key} path={key} fieldName={key} fieldSchema={fieldSchema} value={fieldValue} onChange={handleBehaviourChange} assetContext={behaviourAssetContext} conditionalContext={componentBehaviourContext} />
-                                    );
-                                  });
+                                  return (
+                                    <RequiredErrorContext.Provider value={requiredErrorNode?.level === "component" && requiredErrorNode.id === component.id ? requiredHighlight : NO_REQUIRED_ERRORS}>
+                                      {fieldKeys.map((key) => {
+                                        const fieldSchema = behaviourSchema[key] as BehaviourFieldSchema;
+                                        const fieldValue = resolveBehaviourFieldValue(fieldSchema, componentProperties[key]);
+                                        return (
+                                          <BehaviourField key={key} path={key} fieldName={key} fieldSchema={fieldSchema} value={fieldValue} onChange={handleBehaviourChange} assetContext={behaviourAssetContext} conditionalContext={componentBehaviourContext} />
+                                        );
+                                      })}
+                                    </RequiredErrorContext.Provider>
+                                  );
                                 })()}
                               </TopicAccordion>
 

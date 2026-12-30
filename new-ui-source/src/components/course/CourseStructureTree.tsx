@@ -114,7 +114,10 @@ function ArrowRight() {
 
 export default function CourseStructureTree(props: CourseStructureTreeProps) {
   const { structure, courseId, labels } = props;
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // Explicit open/closed choices made by the user. Anything not touched yet uses
+  // the first-visit default below: modules are open (so every topic shows) and
+  // topics, sections and content groups are collapsed.
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({});
   const [inlineId, setInlineId] = useState<string | null>(null);
   const [inlineValue, setInlineValue] = useState('');
   const [inlineOriginalValue, setInlineOriginalValue] = useState('');
@@ -122,8 +125,10 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
   const [drag, setDrag] = useState<Dragged | null>(null);
   const [dropTarget, setDropTarget] = useState<{ rowId: string; mode: 'before' | 'after' | 'into' } | null>(null);
 
-  const isOpen = (id: string) => collapsed[id] !== true;
-  const toggle = (id: string) => setCollapsed((p) => ({ ...p, [id]: p[id] ? false : true }));
+  const defaultOpen = (level: StructureLevel) => level === 'module';
+  const isOpen = (id: string, level: StructureLevel) => openOverrides[id] ?? defaultOpen(level);
+  const toggle = (id: string, level: StructureLevel) =>
+    setOpenOverrides((p) => ({ ...p, [id]: !(p[id] ?? defaultOpen(level)) }));
 
   function startRename(id: string, title: string) {
     setInlineId(id);
@@ -231,8 +236,8 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
           </button>
 
           {p.expandable ? (
-            <button type="button" onClick={() => toggle(p.id)} aria-label={isOpen(p.id) ? 'Collapse' : 'Expand'} className="p-0.5 rounded hover:bg-[var(--life-neutral-100)] text-[var(--life-neutral-600)] shrink-0">
-              <Chevron open={isOpen(p.id)} />
+            <button type="button" onClick={() => toggle(p.id, p.level)} aria-label={isOpen(p.id, p.level) ? 'Collapse' : 'Expand'} className="p-0.5 rounded hover:bg-[var(--life-neutral-100)] text-[var(--life-neutral-600)] shrink-0">
+              <Chevron open={isOpen(p.id, p.level)} />
             </button>
           ) : (
             <span className="w-4 shrink-0" />
@@ -274,7 +279,20 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
             ))}
           </div>
 
-          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+            {/* Topics only: open this topic straight in the page editor. A topic that has not been saved yet has no page to open. */}
+            {p.level === "topic" && p.onOpen && (
+              <button
+                type="button"
+                aria-label={`Open ${p.title} in the editor`}
+                title={p.id.startsWith("tmp-") ? "Save the structure first to open this topic in the editor" : "Open in editor"}
+                disabled={p.id.startsWith("tmp-")}
+                onClick={p.onOpen}
+                className="life-icon-btn life-icon-btn--sm"
+              >
+                <ArrowRight />
+              </button>
+            )}
             <button type="button" aria-label={`Delete ${p.title}`} onClick={() => setDeleteId(p.id)} className="life-icon-btn life-icon-btn--sm life-icon-btn--critical">
               <Trash />
             </button>
@@ -302,7 +320,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
       <div className={indent}>
         {components.map((c) => (
           <React.Fragment key={c.id}>
-            {renderRow({ level: 'component', id: c.id, title: c.title, parentId: blockId, parentLevel: 'contentGroup', deleteWarning: components.length === 1 ? `This is the only component — the ${labels.contentGroup.toLowerCase()} will be left empty.` : undefined })}
+            {renderRow({ level: 'component', id: c.id, title: c.title, parentId: blockId, parentLevel: 'contentGroup' })}
           </React.Fragment>
         ))}
         {components.length < 2 && (
@@ -318,7 +336,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
         {groups.map((cg) => (
           <div key={cg.id}>
             {renderRow({ level: 'contentGroup', id: cg.id, title: cg.title, parentId: sectionId, parentLevel: 'section', expandable: true })}
-            {isOpen(cg.id) && renderComponents(cg.components, cg.id)}
+            {isOpen(cg.id, 'contentGroup') && renderComponents(cg.components, cg.id)}
           </div>
         ))}
         <div className="ml-1"><AddLink label={`Add ${labels.contentGroup}`} onClick={() => props.onAddContentGroup(sectionId)} /></div>
@@ -332,7 +350,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
         {sections.map((sec) => (
           <div key={sec.id}>
             {renderRow({ level: 'section', id: sec.id, title: sec.title, parentId: topicId, parentLevel: 'topic', expandable: true })}
-            {isOpen(sec.id) && renderContentGroups(sec.contentGroups, sec.id)}
+            {isOpen(sec.id, 'section') && renderContentGroups(sec.contentGroups, sec.id)}
           </div>
         ))}
         <div className="ml-1"><AddLink label={`Add ${labels.section}`} onClick={() => props.onAddSection(topicId)} /></div>
@@ -344,7 +362,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
     return (
       <div key={topic.id}>
         {renderRow({ level: 'topic', id: topic.id, title: topic.title, parentId: containerId, parentLevel, expandable: true, onOpen: () => props.onOpenTopic(topic.id) })}
-        {isOpen(topic.id) && renderSections(topic.sections, topic.id)}
+        {isOpen(topic.id, 'topic') && renderSections(topic.sections, topic.id)}
       </div>
     );
   }
@@ -353,7 +371,7 @@ export default function CourseStructureTree(props: CourseStructureTreeProps) {
     return (
       <div key={mod.id}>
         {renderRow({ level: 'module', id: mod.id, title: mod.title, parentId: containerId, parentLevel, expandable: true })}
-        {isOpen(mod.id) && (
+        {isOpen(mod.id, 'module') && (
           <div className={indent}>
             {renderChildren(mod.id, mod.modules, mod.topics, 'module')}
             <div className="ml-1 flex items-center gap-3">

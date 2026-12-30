@@ -41,10 +41,10 @@ export default function Checkbox({
 }) {
   return (
     <label
-      className={
+      className={`${
         className ??
-        `flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : "hover:bg-[var(--life-neutral-020)]"}`
-      }
+        `flex items-start gap-3 py-2 px-2 rounded-lg ${disabled ? "opacity-40 pointer-events-none cursor-not-allowed" : "cursor-pointer hover:bg-[var(--life-neutral-020)]"}`
+      } ${disabled ? "" : "group"}`}
     >
       <input
         type="checkbox"

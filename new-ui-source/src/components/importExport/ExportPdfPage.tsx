@@ -710,7 +710,7 @@ export default function ExportPdfPage({
             type="button"
             disabled={saving || exporting || loading}
             onClick={() => void handleExportAsPdf()}
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--life-primary-500)] px-6 text-sm font-bold text-white transition-colors hover:bg-[var(--life-primary-600)]"
+            className="inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--life-primary-500)] px-6 text-sm font-bold text-white transition-colors enabled:hover:bg-[var(--life-primary-600)]"
           >
             <DownloadIcon />
             {exporting ? "Exporting..." : "Export as PDF"}
@@ -736,7 +736,7 @@ export default function ExportPdfPage({
               type="button"
               onClick={handleCancel}
               disabled={saving}
-              className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded-lg hover:bg-[var(--life-neutral-020)] disabled:opacity-50 transition-colors"
+              className="px-4 py-2 text-sm font-medium text-[var(--life-neutral-700)] bg-white border border-[var(--life-neutral-200)] rounded-lg enabled:hover:bg-[var(--life-neutral-020)] disabled:opacity-50 transition-colors"
             >
               Cancel
             </button>
@@ -744,7 +744,7 @@ export default function ExportPdfPage({
               type="button"
               onClick={() => void handleSave()}
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-[var(--life-base-white)] bg-[var(--life-primary-500)] hover:bg-[var(--life-primary-700)] active:bg-[var(--life-primary-800)] disabled:opacity-50 rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-[var(--life-base-white)] bg-[var(--life-primary-500)] enabled:hover:bg-[var(--life-primary-700)] active:bg-[var(--life-primary-800)] disabled:opacity-50 rounded-lg transition-colors"
             >
               {saving && (
                 <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

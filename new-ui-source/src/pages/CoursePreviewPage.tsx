@@ -465,7 +465,7 @@ export default function CoursePreviewPage() {
                   disabled={quickEditEnabled}
                   aria-label={`Switch to ${mode} preview`}
                   title={quickEditEnabled ? "Preview size is locked during Quick Edit" : `Switch to ${mode} preview`}
-                  className={`${deviceButtonBase} ${active ? "bg-[var(--life-primary-500)] text-white" : "text-[var(--life-neutral-850)] hover:bg-white active:bg-[var(--life-primary-100)]"} disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
+                  className={`${deviceButtonBase} ${active ? "bg-[var(--life-primary-500)] text-white" : "text-[var(--life-neutral-850)] enabled:hover:bg-white active:bg-[var(--life-primary-100)]"} disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
                 >
                   <MaskIcon file={`${mode}-icon.svg`} className="block w-4 h-4 shrink-0 bg-current" />
                 </button>
@@ -485,7 +485,7 @@ export default function CoursePreviewPage() {
                     ? "Edit text on this page"
                     : "Open a course page to edit text"
               }
-              className="h-9 px-4 rounded-[8px] border border-[var(--life-neutral-200)] bg-white text-[var(--life-neutral-850)] text-[13px] font-bold hover:bg-[var(--life-neutral-020)] hover:border-[#c4cfda] active:bg-[var(--life-neutral-100)] transition-colors cursor-pointer inline-flex items-center disabled:bg-[var(--life-neutral-100)] disabled:text-[var(--life-neutral-400)] disabled:cursor-not-allowed disabled:hover:bg-[var(--life-neutral-100)] disabled:hover:border-[var(--life-neutral-200)]"
+              className="h-9 px-4 rounded-[8px] border border-[var(--life-neutral-200)] bg-white text-[var(--life-neutral-850)] text-[13px] font-bold enabled:hover:bg-[var(--life-neutral-020)] enabled:hover:border-[#c4cfda] active:bg-[var(--life-neutral-100)] transition-colors cursor-pointer inline-flex items-center disabled:bg-[var(--life-neutral-100)] disabled:text-[var(--life-neutral-400)] disabled:cursor-not-allowed disabled:hover:bg-[var(--life-neutral-100)] disabled:hover:border-[var(--life-neutral-200)]"
             >
               Quick Edit
             </button>
@@ -495,7 +495,7 @@ export default function CoursePreviewPage() {
                 type="button"
                 onClick={saveQuickEdit}
                 disabled={!quickEditDirty || quickEditSaving}
-                className="h-9 px-4 rounded-[8px] bg-[var(--life-primary-500)] text-white text-[13px] font-bold hover:bg-[var(--life-primary-700)] transition-colors cursor-pointer inline-flex items-center disabled:bg-[var(--life-neutral-100)] disabled:text-[var(--life-neutral-400)] disabled:cursor-not-allowed"
+                className="h-9 px-4 rounded-[8px] bg-[var(--life-primary-500)] text-white text-[13px] font-bold enabled:hover:bg-[var(--life-primary-700)] transition-colors cursor-pointer inline-flex items-center disabled:bg-[var(--life-neutral-100)] disabled:text-[var(--life-neutral-400)] disabled:cursor-not-allowed"
               >
                 {quickEditSaving ? "Saving..." : "Save"}
               </button>
@@ -553,7 +553,7 @@ export default function CoursePreviewPage() {
                 type="button"
                 onClick={retryPreview}
                 disabled={retrying}
-                className="h-9 px-4 rounded-[8px] bg-[var(--life-primary-500)] text-white text-[13px] font-bold hover:bg-[var(--life-primary-700)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="h-9 px-4 rounded-[8px] bg-[var(--life-primary-500)] text-white text-[13px] font-bold enabled:hover:bg-[var(--life-primary-700)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {retrying ? "Generating preview…" : "Try again"}
               </button>
@@ -588,7 +588,7 @@ export default function CoursePreviewPage() {
               }}
               aria-label="Open fullscreen preview"
               title={quickEditEnabled ? "Fullscreen is disabled during Quick Edit" : "Open fullscreen"}
-              className="absolute right-0 top-0 z-10 -translate-y-[32%] translate-x-[10%] p-1.5 rounded-lg border border-[var(--life-neutral-100)] bg-white text-[var(--life-neutral-600)] shadow-sm hover:text-[var(--life-primary-500)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-[var(--life-neutral-600)]"
+              className="absolute right-0 top-0 z-10 -translate-y-[32%] translate-x-[10%] p-1.5 rounded-lg border border-[var(--life-neutral-100)] bg-white text-[var(--life-neutral-600)] shadow-sm enabled:hover:text-[var(--life-primary-500)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-[var(--life-neutral-600)]"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" /><line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />

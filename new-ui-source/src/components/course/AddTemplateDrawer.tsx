@@ -202,7 +202,7 @@ export default function AddTemplateDrawer({ level, onSelect, onClose }: AddTempl
                         setSubmittingId(null);
                       }
                     }}
-                    className="w-full flex items-start gap-3 px-2 py-2.5 rounded-lg hover:bg-[var(--life-primary-020)] text-left transition-colors disabled:opacity-60"
+                    className="w-full flex items-start gap-3 px-2 py-2.5 rounded-lg enabled:hover:bg-[var(--life-primary-020)] text-left transition-colors disabled:opacity-60"
                   >
                     <span className="mt-0.5 shrink-0 w-8 h-8 rounded-[8px] bg-[var(--life-neutral-050)] flex items-center justify-center">
                       <StructureIcon level={iconProps.level} size={14} className={iconProps.className} />

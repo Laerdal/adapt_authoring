@@ -68,7 +68,7 @@ function RadioPills<T extends string>({
           disabled={disabledValues.includes(opt.value)}
           onClick={() => onChange(opt.value)}
           className={`flex items-center gap-2 px-3 py-2 rounded-full border text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-            value === opt.value ? "border-[#2d6fa8] bg-[#eaf3fa] text-[#2d6fa8]" : "border-[#d1d5db] text-[#374151] hover:bg-[#f9fafb]"
+            value === opt.value ? "border-[#2d6fa8] bg-[#eaf3fa] text-[#2d6fa8]" : "border-[#d1d5db] text-[#374151] enabled:hover:bg-[#f9fafb]"
           }`}
         >
           <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${value === opt.value ? "border-[#2d6fa8]" : "border-[#9ca3af]"}`}>
@@ -590,7 +590,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                     type="button"
                     onClick={generateObjectives}
                     disabled={!description.trim() || busy || sourcesReading}
-                    className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] hover:bg-[#245c8f] disabled:bg-[#e5e7eb] disabled:text-[#9ca3af] disabled:cursor-not-allowed rounded-lg transition-colors"
+                    className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] enabled:hover:bg-[#245c8f] disabled:bg-[#e5e7eb] disabled:text-[#9ca3af] disabled:cursor-not-allowed rounded-lg transition-colors"
                   >
                     {busy ? "Generating..." : "Generate objectives"}
                   </button>
@@ -700,7 +700,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   type="button"
                   onClick={onRegenerateClick}
                   disabled={busy || confirmRegenerate}
-                  className="px-3 py-2 text-xs font-semibold text-[#2d6fa8] border border-[#c4b5f4] rounded-full hover:bg-[#f5f0ff] disabled:opacity-40"
+                  className="px-3 py-2 text-xs font-semibold text-[#2d6fa8] border border-[#c4b5f4] rounded-full enabled:hover:bg-[#f5f0ff] disabled:opacity-40"
                 >
                   {busy ? "Regenerating..." : "✨ Regenerate"}
                 </button>
@@ -727,7 +727,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   type="button"
                   onClick={goToSetup}
                   disabled={objectives.filter((o) => o.trim()).length === 0}
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] hover:bg-[#245c8f] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] enabled:hover:bg-[#245c8f] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
                 >
                   Continue &rarr;
                 </button>
@@ -856,7 +856,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   type="button"
                   onClick={generatePlan}
                   disabled={busy}
-                  className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] hover:bg-[#245c8f] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2d6fa8] enabled:hover:bg-[#245c8f] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
                 >
                   {busy ? "Generating storyboard..." : "✨ Generate storyboard"}
                 </button>
@@ -920,7 +920,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         type="button"
                         onClick={() => decidePlan(false)}
                         disabled={busy}
-                        className="px-4 py-2.5 text-sm font-semibold text-[#374151] bg-white border border-[#d1d5db] rounded-lg hover:bg-[#f9fafb] disabled:opacity-40"
+                        className="px-4 py-2.5 text-sm font-semibold text-[#374151] bg-white border border-[#d1d5db] rounded-lg enabled:hover:bg-[#f9fafb] disabled:opacity-40"
                       >
                         Cancel
                       </button>
@@ -928,7 +928,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         type="button"
                         onClick={() => decidePlan(true)}
                         disabled={busy}
-                        className="px-5 py-2.5 text-sm font-semibold text-white bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 rounded-lg transition-colors"
+                        className="px-5 py-2.5 text-sm font-semibold text-white bg-[#16a34a] enabled:hover:bg-[#15803d] disabled:opacity-40 rounded-lg transition-colors"
                       >
                         {addingImages ? "Adding pictures..." : busy ? "Creating course..." : "Approve plan"}
                       </button>

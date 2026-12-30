@@ -314,7 +314,7 @@ function InlineAddRow({
           type="button"
           onClick={onAddTemplate}
           disabled={!onAddTemplate}
-          className="life-icon-btn life-icon-btn--xs shrink-0 !text-[var(--life-accent1-600)] hover:!bg-[var(--life-accent1-050)] active:!bg-[var(--life-accent1-100)]"
+          className="life-icon-btn life-icon-btn--xs shrink-0 !text-[var(--life-accent1-600)] enabled:hover:!bg-[var(--life-accent1-050)] active:!bg-[var(--life-accent1-100)]"
           aria-label="Use Component Template"
           title="Use Component Template"
         >

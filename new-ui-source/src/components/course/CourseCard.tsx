@@ -230,8 +230,9 @@ export default function CourseCard({
 
           {/* Body */}
           <div className="px-4 pt-3 pb-4 flex flex-col flex-1 gap-2">
-            <div className="flex items-start justify-between gap-2">
-              <h3 title={title} className="font-bold text-[var(--life-neutral-850)] text-sm leading-snug line-clamp-2 flex-1 min-h-[2.75rem]">{title}</h3>
+            <div className="flex items-start justify-between gap-2 min-h-[2.75rem]">
+              {/* max-h is exactly two lines (2 x leading-snug 1.375em) so the top of a third line can never peek out below the ellipsis; the row keeps the 2.75rem card layout height. */}
+              <h3 title={title} className="font-bold text-[var(--life-neutral-850)] text-sm leading-snug line-clamp-2 flex-1 min-w-0 break-words max-h-[2.75em] overflow-hidden">{title}</h3>
               {/* 3-dot menu — grid */}
               <div className="relative shrink-0 -mt-0.5">
                 <button

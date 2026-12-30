@@ -548,7 +548,7 @@ function CourseStructurePanel({
 
       {/* Rules banner (top) */}
       <div className="mb-3 p-3.5 rounded-lg bg-[#f0faf8] border border-[#99e6de] text-sm text-[#0d7377]">
-        At least one topic is mandatory at the course level, and every module must contain at least one topic.
+        Every course or module must contain at least one topic, every topic at least one section, every section at least one content group, and every content group at least one component.
       </div>
 
       <ErrorDialog
@@ -635,6 +635,9 @@ function CourseStructurePanel({
                   className="life-btn life-btn--primary"
                 >
                   Open Storyboard
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <path d="M3 7h8M7 3l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </button>
                 <button
                   type="button"
@@ -642,6 +645,9 @@ function CourseStructurePanel({
                   className="life-btn life-btn--secondary"
                 >
                   Open Course Editor
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <path d="M3 7h8M7 3l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </button>
               </div>
             </div>

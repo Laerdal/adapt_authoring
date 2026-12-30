@@ -291,7 +291,7 @@ export default function AiAssistant({
             {/* New chat — disabled while a reply is in flight so it can't race
                 with `send`'s pending response landing in a just-cleared chat. */}
             <button type="button" onClick={newChat} disabled={busy} title="New conversation" aria-label="New chat"
-              className="p-1.5 rounded-lg text-[#666] hover:text-[var(--life-base-black)] hover:bg-[#f3f0fa] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
+              className="p-1.5 rounded-lg text-[#666] enabled:hover:text-[var(--life-base-black)] enabled:hover:bg-[#f3f0fa] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
               </svg>
@@ -404,7 +404,7 @@ export default function AiAssistant({
                 onClick={() => send()}
                 disabled={!input.trim() || busy}
                 aria-label="Send message"
-                className="w-11 h-11 rounded-xl bg-[#6b4fa8] hover:bg-[#5a3f91] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center shrink-0 transition-colors"
+                className="w-11 h-11 rounded-xl bg-[#6b4fa8] enabled:hover:bg-[#5a3f91] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center shrink-0 transition-colors"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="m22 2-7 20-4-9-9-4 20-7z" /><path d="M22 2 11 13" />

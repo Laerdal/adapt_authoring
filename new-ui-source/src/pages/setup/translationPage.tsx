@@ -257,7 +257,7 @@ function TabButton({ active, children, description, icon, onClick, last }: { act
         !last && "border-r border-r-[var(--life-color-border-subtle)]",
         active
           ? "border-b-[var(--life-primary-500)] text-[var(--life-primary-500)]"
-          : "border-b-transparent text-[var(--life-color-text-subtle)] hover:text-[var(--life-neutral-700)]",
+          : "border-b-transparent text-[var(--life-color-text-subtle)] enabled:hover:text-[var(--life-neutral-700)]",
       )}
     >
       {icon}
@@ -323,7 +323,7 @@ function ActionButton({
   const variantClass = {
     primary: "life-btn--primary",
     secondary: "life-btn--secondary",
-    danger: "life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] hover:!bg-[var(--life-critical-050)]",
+    danger: "life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] enabled:hover:!bg-[var(--life-critical-050)]",
   }[variant];
 
   return (
@@ -366,8 +366,8 @@ function StepButton({
         "group flex min-w-0 flex-1 items-start gap-3 rounded-2xl border px-4 py-4 text-left transition",
         active
           ? "border-[var(--life-primary-100)] bg-[var(--life-primary-050)] shadow-[0_1px_2px_rgba(47,164,214,0.08)]"
-          : "border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-default)] hover:border-[var(--life-primary-200)] hover:bg-[var(--life-primary-050)]",
-        locked && "cursor-not-allowed opacity-60 hover:border-[var(--life-color-border-subtle)] hover:bg-[var(--life-color-bg-surface-default)]",
+          : "border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-default)] enabled:hover:border-[var(--life-primary-200)] enabled:hover:bg-[var(--life-primary-050)]",
+        locked && "cursor-not-allowed opacity-60 enabled:hover:border-[var(--life-color-border-subtle)] enabled:hover:bg-[var(--life-color-bg-surface-default)]",
       )}
     >
       <div
@@ -418,7 +418,7 @@ function MethodCard({
       onClick={onClick}
       className={clsx(
         "flex h-full flex-col items-start rounded-2xl border px-4 py-4 text-left transition",
-        active ? "border-[var(--life-primary-100)] bg-[var(--life-primary-050)]" : "border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-default)] hover:border-[var(--life-primary-200)] hover:bg-[var(--life-primary-050)]",
+        active ? "border-[var(--life-primary-100)] bg-[var(--life-primary-050)]" : "border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-default)] enabled:hover:border-[var(--life-primary-200)] enabled:hover:bg-[var(--life-primary-050)]",
       )}
     >
       <div className="flex w-full items-center justify-between gap-3">

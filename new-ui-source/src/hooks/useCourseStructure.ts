@@ -156,6 +156,31 @@ function setTitleById(s: CourseStructure, id: string, title: string): void {
   }
 }
 
+// Why deleting this node is not allowed ("only child" rule), or null. Wording
+// matches getEditorDeletionError in pages/editor/editorStructureMoves.ts (not
+// imported from there: that module imports this one).
+function onlyChildDeletionMessage(s: CourseStructure, level: StructureLevel, id: string): string | null {
+  if (level === "component") {
+    const group = findGroupOfComponent(s, id);
+    if (group && group.components.length <= 1) return "Each content group must contain at least one component. Add another component to this content group before deleting this one.";
+  } else if (level === "contentGroup") {
+    const section = allSections(s).find((sec) => sec.contentGroups.some((cg) => cg.id === id));
+    if (section && section.contentGroups.length <= 1) return "Each section must contain at least one content group. Add another content group before deleting this one.";
+  } else if (level === "section") {
+    const topic = allTopics(s).find((t) => t.sections.some((sec) => sec.id === id));
+    if (topic && topic.sections.length <= 1) return "Each topic must contain at least one section. Add another section before deleting this one.";
+  } else if (level === "topic") {
+    const inModule = moduleContainingTopic(s, id);
+    const topicCount = inModule ? inModule.topics.length : s.topics.length;
+    if (topicCount <= 1) return "Each course or module must contain at least one topic. Add another topic before deleting this one.";
+  } else if (level === "module") {
+    const parent = [{ modules: s.modules, topics: s.topics }, ...allModules(s).map((m) => ({ modules: m.modules, topics: m.topics }))]
+      .find((c) => c.modules.some((m) => m.id === id));
+    if (parent && parent.modules.length + parent.topics.length <= 1) return "Each course or module must contain at least one child. Add another module or topic before deleting this one.";
+  }
+  return null;
+}
+
 // ── Move helpers (operate on a cloned CourseStructure) ────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function detachNode(s: CourseStructure, level: StructureLevel, id: string, courseId: string): { node: any; oldParentId: string } | null {
@@ -326,11 +351,13 @@ export function useCourseStructure(courseId: string, courseTitle = "Course") {
   }, [edit, courseId]);
 
   const addSection = useCallback((topicId: string) => {
-    edit((d) => { findTopic(d, topicId)?.sections.push(newSection(false)); });
+    // Same as the editor: a new section comes with a content group and a Text
+    // component, so no level is ever left without a child.
+    edit((d) => { findTopic(d, topicId)?.sections.push(newSection(true)); });
   }, [edit]);
 
   const addContentGroup = useCallback((sectionId: string) => {
-    edit((d) => { findSection(d, sectionId)?.contentGroups.push(newContentGroup(false)); });
+    edit((d) => { findSection(d, sectionId)?.contentGroups.push(newContentGroup(true)); });
   }, [edit]);
 
   const addComponent = useCallback((blockId: string, componentType: ComponentTypeOption) => {
@@ -346,13 +373,11 @@ export function useCourseStructure(courseId: string, courseTitle = "Course") {
   }, [edit]);
 
   const remove = useCallback((level: StructureLevel, id: string) => {
-    if (level === "topic") {
-      const inModule = moduleContainingTopic(draft, id);
-      if (inModule && inModule.topics.length <= 1) { setError(new Error("Each module must contain at least one topic.")); return; }
-      if (!inModule && draft.topics.length <= 1) { setError(new Error("At least one topic is required at the course level.")); return; }
-    }
-    // Any component may be removed (a block may be left empty; the Tree warns
-    // first). A surviving single component becomes "full" automatically — save()
+    // Same rule and wording as the editor (getEditorDeletionError): the only
+    // child of a course/module/topic/section/content group cannot be deleted.
+    const blocked = onlyChildDeletionMessage(draft, level, id);
+    if (blocked) { setError(new Error(blocked)); return; }
+    // A surviving single component becomes "full" automatically — save()
     // recomputes _layout from sibling count and position.
     edit((d) => { detachNode(d, level, id, courseId); });
   }, [edit, draft, courseId]);

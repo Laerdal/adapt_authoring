@@ -851,7 +851,7 @@ export function CdnDeploymentPage({
                                       type="button"
                                       disabled={!canRestore || restoringEntry === entry.entry}
                                       onClick={() => void handleRestore(entry)}
-                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
+                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] enabled:hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
                                     >
                                       {restoringEntry === entry.entry && <Spinner />}
                                       Restore
@@ -860,7 +860,7 @@ export function CdnDeploymentPage({
                                       type="button"
                                       disabled={isLatest}
                                       onClick={() => setExpiryTarget((t) => (t === entry.entry ? null : entry.entry))}
-                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
+                                      className="inline-flex items-center gap-1 rounded border border-[var(--life-neutral-200)] px-2 py-0.5 text-[11px] text-[var(--life-neutral-700)] enabled:hover:bg-[var(--life-neutral-020)] disabled:opacity-40 transition-colors"
                                     >
                                       Set Expiry
                                     </button>

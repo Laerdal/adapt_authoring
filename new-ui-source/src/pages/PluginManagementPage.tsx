@@ -355,9 +355,9 @@ export default function PluginManagementPage() {
         disabled={plugin.isDeprecated || state === "checking" || state === "updating" || state === "updated"}
         onClick={() => void handleUpdateAction(plugin)}
         className={`life-icon-btn life-icon-btn--sm life-tooltip--end ${
-          state === "available" ? "!bg-[var(--life-primary-500)] !text-white hover:!bg-[var(--life-primary-600)]" :
-          state === "failed" ? "!text-[var(--life-critical-600)] hover:!bg-[var(--life-critical-050)]" :
-          state === "updated" ? "!text-[var(--life-positive-500)] hover:!bg-[var(--life-positive-050)]" :
+          state === "available" ? "!bg-[var(--life-primary-500)] !text-white enabled:hover:!bg-[var(--life-primary-600)]" :
+          state === "failed" ? "!text-[var(--life-critical-600)] enabled:hover:!bg-[var(--life-critical-050)]" :
+          state === "updated" ? "!text-[var(--life-positive-500)] enabled:hover:!bg-[var(--life-positive-050)]" :
           ""
         }`}
       >
