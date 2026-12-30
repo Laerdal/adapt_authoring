@@ -121,6 +121,10 @@ async function updateStoryboard(req, res) {
     if (body._generatedContentMap !== undefined) {
       delta._generatedContentMap = JSON.stringify(body._generatedContentMap);
     }
+    // Structure fingerprint of the course at the last Save / Generate (a plain
+    // string, not JSON) — lets the UI tell ungenerated structure from a course
+    // that changed elsewhere.
+    if (typeof body._generatedBaseline === 'string') delta._generatedBaseline = body._generatedBaseline;
 
     await db.update('storyboard', { _id: req.params.id }, delta);
     const results = await db.retrieve('storyboard', { _id: req.params.id });
@@ -409,6 +413,13 @@ async function handleAi(req, res) {
 // so it gets a real file-size limit (`maxFileUploadSize`, not the generic 5MB
 // JSON body cap) and safe temp-file handling for free.
 
+// Origin (scheme + host) the client used, so exported links are absolute.
+function requestBaseUrl(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  return host ? `${proto}://${host}` : '';
+}
+
 async function exportWord(req, res) {
   try {
     const { userId, tenantId } = userCtx(req);
@@ -424,7 +435,7 @@ async function exportWord(req, res) {
     // Explicit user/tenant context so the asset resolver doesn't depend on
     // process.domain.session surviving through async awaits (ADAPT-3785 image
     // embedding fix).
-    const ctx = { user: req.user, userId, tenantId };
+    const ctx = { user: req.user, userId, tenantId, baseUrl: requestBaseUrl(req) };
     // Stamp the course + storyboard id into the exported file so a later
     // import can map it back to this course (ADAPT-3760 import enhancements
     // — Course-ID-based mapping) — see utils/normalize/reimportMetadata.
@@ -451,7 +462,7 @@ async function exportPdf(req, res) {
     const rec = toPlain(results[0]);
     const docTitle = (req.query && req.query.title) || rec.title || 'Storyboard';
     const blocks = safeParse(rec.documentJson, []);
-    const ctx = { user: req.user, userId, tenantId };
+    const ctx = { user: req.user, userId, tenantId, baseUrl: requestBaseUrl(req) };
     const buffer = await convert.blocksToPdf(blocks, docTitle, ctx);
     // Filename is keyed on Course ID, not the course title (ADAPT-3760).
     const safeName = String(rec._courseId || docTitle).replace(/[^\w.-]+/g, '_') || 'storyboard';

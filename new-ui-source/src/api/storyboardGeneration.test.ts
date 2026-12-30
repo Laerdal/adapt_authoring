@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   enforceMaxComponentsPerBlock,
+  isEmptyMediaCard,
+  MAX_COMPONENTS_PER_BLOCK,
   pruneEmptyContainers,
   validateStoryboardHierarchy,
   type GenTopic,
@@ -34,17 +36,24 @@ function makeTreeWithOverflow(componentCount: number, sectionExistingId = 'secti
 }
 
 describe('enforceMaxComponentsPerBlock', () => {
-  it('leaves a group with <=1 component untouched', () => {
-    const tree = makeTreeWithOverflow(1);
-    enforceMaxComponentsPerBlock(tree);
-    expect(tree[0].sections[0].groups.length).toBe(1);
+  it('leaves a group with <=2 components untouched (two sit side by side)', () => {
+    for (const n of [1, 2]) {
+      const tree = makeTreeWithOverflow(n);
+      enforceMaxComponentsPerBlock(tree);
+      expect(tree[0].sections[0].groups.length).toBe(1);
+      expect(tree[0].sections[0].groups[0].components.length).toBe(n);
+    }
+  });
+
+  it('allows exactly two components per block', () => {
+    expect(MAX_COMPONENTS_PER_BLOCK).toBe(2);
   });
 
   it('splits overflow into continuation groups with no existingId when no matching prior block exists (fresh create — unchanged behavior)', () => {
     const tree = makeTreeWithOverflow(5);
     enforceMaxComponentsPerBlock(tree, []);
     const groups = tree[0].sections[0].groups;
-    expect(groups.length).toBe(5); // one component per block
+    expect(groups.map((g) => g.components.length)).toEqual([2, 2, 1]); // two per block
     expect(groups[0].existingId).toBe('group-1');
     expect(groups[1].existingId).toBeUndefined();
     expect(groups[2].existingId).toBeUndefined();
@@ -59,28 +68,28 @@ describe('enforceMaxComponentsPerBlock', () => {
     ];
     enforceMaxComponentsPerBlock(tree, existingBlocks);
     const groups = tree[0].sections[0].groups;
-    expect(groups.length).toBe(5);
+    expect(groups.length).toBe(3);
     expect(groups[0].existingId).toBe('group-1');
     expect(groups[1].existingId).toBe('continuation-A');
     expect(groups[2].existingId).toBe('continuation-B');
   });
 
   it('only reuses as many continuations as exist, creating fresh ones for any additional overflow', () => {
-    const tree = makeTreeWithOverflow(7); // needs 7 groups total, one component each
+    const tree = makeTreeWithOverflow(7); // needs 4 groups total (2+2+2+1)
     const existingBlocks: ContentNode[] = [
       { _id: 'group-1', _parentId: 'section-1', title: 'Group', _sortOrder: 1 },
       { _id: 'continuation-A', _parentId: 'section-1', title: 'Group', _sortOrder: 2 },
     ];
     enforceMaxComponentsPerBlock(tree, existingBlocks);
     const groups = tree[0].sections[0].groups;
-    expect(groups.length).toBe(7);
+    expect(groups.length).toBe(4);
     expect(groups[1].existingId).toBe('continuation-A');
     expect(groups[2].existingId).toBeUndefined(); // no 3rd candidate available — fresh create
     expect(groups[3].existingId).toBeUndefined();
   });
 
   it('never matches a continuation block from a different parent section (title collision across sections)', () => {
-    const tree = makeTreeWithOverflow(3);
+    const tree = makeTreeWithOverflow(3); // 2 + 1 -> one continuation block
     const existingBlocks: ContentNode[] = [
       { _id: 'group-1', _parentId: 'section-1', title: 'Group', _sortOrder: 1 },
       { _id: 'unrelated', _parentId: 'some-other-section', title: 'Group', _sortOrder: 2 },
@@ -147,5 +156,20 @@ describe('validateStoryboardHierarchy', () => {
     expect(issues.some((issue) => issue.includes('H2'))).toBe(true);
     expect(issues.some((issue) => issue.includes('H3'))).toBe(true);
     expect(issues.some((issue) => issue.includes('H4'))).toBe(true);
+  });
+});
+
+describe('isEmptyMediaCard (keep Page Editor defaults for untouched new media cards)', () => {
+  it('is empty for an image/video/audio card with nothing chosen', () => {
+    expect(isEmptyMediaCard({ pendingKind: 'image', pendingImage: { link: '', alt: '' } })).toBe(true);
+    expect(isEmptyMediaCard({ pendingKind: 'video' })).toBe(true);
+  });
+  it('is not empty once a picture, video, poster or transcript is set', () => {
+    expect(isEmptyMediaCard({ pendingKind: 'image', pendingImage: { link: 'course/assets/a.png', alt: '' } })).toBe(false);
+    expect(isEmptyMediaCard({ pendingKind: 'video', pendingMedia: { asset: { link: 'x.mp4' } } as never })).toBe(false);
+    expect(isEmptyMediaCard({ pendingKind: 'video', pendingMedia: { transcriptText: 'hi' } as never })).toBe(false);
+  });
+  it('never applies to other kinds', () => {
+    expect(isEmptyMediaCard({ pendingKind: 'groupedContent' })).toBe(false);
   });
 });

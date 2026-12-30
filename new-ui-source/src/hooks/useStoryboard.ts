@@ -22,6 +22,8 @@ export interface UseStoryboardResult {
   version: number;
   /** User ids the storyboard is currently shared with for review. */
   shareWithUsers: string[];
+  /** Course structure fingerprint recorded at the last Save/Generate ("" if none). */
+  generatedBaseline: string;
   loading: boolean;
   saving: boolean;
   dirty: boolean;
@@ -38,7 +40,7 @@ export interface UseStoryboardResult {
    * (bootstrap-projected content is marked "saved" for UI purposes without
    * ever having been PUT to the backend record).
    */
-  save: (doc?: unknown[]) => Promise<void>;
+  save: (doc?: unknown[], extra?: { _generatedBaseline?: string }) => Promise<void>;
   /** Revert the draft to the last-saved document. */
   discard: () => void;
   /** Re-fetch `status` from the server — status is now fully automatic
@@ -102,13 +104,13 @@ export function useStoryboard(courseId?: string): UseStoryboardResult {
     [draftDoc]
   );
 
-  const save = useCallback(async (doc?: unknown[]) => {
+  const save = useCallback(async (doc?: unknown[], extra?: { _generatedBaseline?: string }) => {
     if (!record) return;
     const docToSave = doc ?? draftDoc;
     setSaving(true);
     setError(undefined);
     try {
-      const updated = await updateStoryboard(record._id, { documentJson: docToSave });
+      const updated = await updateStoryboard(record._id, { documentJson: docToSave, ...(extra ?? {}) });
       setRecord(updated);
       setDraftDoc(updated.documentJson ?? docToSave);
       savedJson.current = JSON.stringify(updated.documentJson ?? docToSave);
@@ -149,6 +151,7 @@ export function useStoryboard(courseId?: string): UseStoryboardResult {
     status,
     version: record?.version ?? 1,
     shareWithUsers: record?._shareWithUsers ?? [],
+    generatedBaseline: record?._generatedBaseline ?? "",
     loading,
     saving,
     dirty,

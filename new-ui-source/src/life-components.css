@@ -362,4 +362,17 @@
   }
   .life-card:hover { border-color: var(--life-primary-200); box-shadow: var(--elevation-md); }
   .life-card:focus-within { border-color: var(--life-primary-500); box-shadow: 0 0 0 3px var(--life-primary-100); }
+
+  /* Notice — persistent message that stays until the user dismisses it
+     (no auto-hide timer; ADAPT-3976). */
+  .life-notice {
+    display: flex; align-items: flex-start; gap: 12px; max-width: 32rem; padding: 12px 12px 12px 16px;
+    background: var(--life-base-white); color: var(--life-neutral-850);
+    border: 1px solid var(--life-color-border-subtle); border-left: 4px solid var(--life-positive-500);
+    border-radius: var(--radius-md); box-shadow: var(--elevation-md);
+    font-family: var(--font-family-primary); font-size: var(--text-button); line-height: 1.4;
+  }
+  .life-notice--critical { border-left-color: var(--life-critical-500, #B3261E); }
+  .life-notice--warning { border-left-color: var(--life-warning-500); }
+  .life-notice__body { flex: 1; white-space: pre-line; text-align: left; }
 }

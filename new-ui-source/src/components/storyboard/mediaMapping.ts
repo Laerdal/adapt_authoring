@@ -199,7 +199,12 @@ function buildTranscriptTrack(media?: MediaData): Record<string, unknown> | null
   const lang = media?.language || "en";
   const langLabel = lang === "en" ? "English" : lang.toUpperCase();
 
-  const track: Record<string, unknown> = { _srcType: "transcript" };
+  // Preselect "how to add the transcript" so the content is visible without
+  // the author having to pick the option manually (inline text wins).
+  const track: Record<string, unknown> = {
+    _srcType: "transcript",
+    _srcTypeTranscript: { _transcriptType: transcriptText ? "transcriptInline" : "asset" },
+  };
   if (transcriptSource) {
     track._srcAssetTranscript = {
       src: transcriptSource,
@@ -317,6 +322,16 @@ export function buildMediaField(kind: "video" | "audio", media?: MediaData, orig
       const edited = next[key] as Record<string, unknown>;
       merged[key] = { ...edited, ...settings, ...('src' in edited ? { src: edited.src } : {}),
         ...('inlineTranscriptBody' in edited ? { inlineTranscriptBody: edited.inlineTranscriptBody } : {}) };
+    }
+    // Keep an author's existing "how to add the transcript" choice — but only
+    // while the source that choice points at still exists; otherwise a deleted
+    // asset transcript would restore "asset" and hide the remaining inline text
+    // (and the reverse), so the newly derived mode stays.
+    const prevType = (previous._srcTypeTranscript as Record<string, unknown> | undefined)?._transcriptType;
+    const prevSourceKey =
+      prevType === 'asset' ? '_srcAssetTranscript' : prevType === 'transcriptInline' ? '_transcriptInline' : null;
+    if (type === 'transcript' && prevSourceKey && merged._srcTypeTranscript && merged[prevSourceKey]) {
+      merged._srcTypeTranscript = { ...(previous._srcTypeTranscript as object) };
     }
     if (index >= 0) tracks[index] = merged;
     else tracks.push(merged);
