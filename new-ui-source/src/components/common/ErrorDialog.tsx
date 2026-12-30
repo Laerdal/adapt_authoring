@@ -79,7 +79,7 @@ export default function ErrorDialog({
             <button
               type="button"
               onClick={onSecondary ?? onClose}
-              className="life-btn life-btn--secondary"
+              className="life-btn life-btn--secondary life-btn--sm"
             >
               {secondaryLabel}
             </button>
@@ -87,7 +87,7 @@ export default function ErrorDialog({
           <button
             type="button"
             onClick={onPrimary ?? onClose}
-            className="life-btn life-btn--primary"
+            className="life-btn life-btn--primary life-btn--sm"
           >
             {primaryLabel}
           </button>

@@ -43,7 +43,7 @@ export default function PermissionDeniedModal({ open, title, message, onClose }:
           <button
             type="button"
             onClick={onClose}
-            className="life-btn life-btn--primary"
+            className="life-btn life-btn--primary life-btn--sm"
           >
             Close
           </button>

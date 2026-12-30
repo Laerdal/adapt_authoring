@@ -95,14 +95,14 @@ export default function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="life-btn life-btn--secondary"
+            className="life-btn life-btn--secondary life-btn--sm"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`life-btn ${variantStyles.confirmClassName}`}
+            className={`life-btn life-btn--sm ${variantStyles.confirmClassName}`}
           >
             {confirmLabel}
           </button>

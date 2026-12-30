@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { CheckboxIndicator } from "./Checkbox";
 import { Share2, X } from 'lucide-react'
 import { getActiveUsers, type DashboardTemplate, type UserSummary } from '@/api/adaptAuthoring'
 
@@ -68,7 +69,8 @@ export default function ShareTemplateDialog({ template, onSave, onClose }: {
       </div>
       <div className="px-6 py-5 flex flex-col gap-4 max-h-[60vh] overflow-y-auto">
         <label className="flex items-center gap-2 text-sm font-medium text-[var(--life-neutral-700)]">
-          <input type="checkbox" checked={isShared} disabled={saving} onChange={(event) => setIsShared(event.target.checked)} className="h-4 w-4 accent-[var(--life-primary-500)]" />
+          <input type="checkbox" checked={isShared} disabled={saving} onChange={(event) => setIsShared(event.target.checked)} className="sr-only peer" />
+<CheckboxIndicator checked={!!(isShared)} />
           Share with all users
         </label>
         {!isShared && (
@@ -108,8 +110,8 @@ export default function ShareTemplateDialog({ template, onSave, onClose }: {
         {error && <p role="alert" className="text-sm text-[var(--life-critical-600)]">{error}</p>}
       </div>
       <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-[var(--life-neutral-100)]">
-        <button type="button" disabled={saving} onClick={onClose} className="life-btn life-btn--secondary">Cancel</button>
-        <button type="button" disabled={saving || (!isShared && (loading || loadError))} onClick={() => void save()} className="life-btn life-btn--primary">
+        <button type="button" disabled={saving} onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">Cancel</button>
+        <button type="button" disabled={saving || (!isShared && (loading || loadError))} onClick={() => void save()} className="life-btn life-btn--primary life-btn--sm">
           <Share2 size={15} />{saving ? 'Saving...' : 'Share'}
         </button>
       </div>

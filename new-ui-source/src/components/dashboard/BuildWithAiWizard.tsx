@@ -590,7 +590,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                     type="button"
                     onClick={generateObjectives}
                     disabled={!description.trim() || busy || sourcesReading}
-                    className="life-btn life-btn--primary"
+                    className="life-btn life-btn--primary life-btn--sm"
                   >
                     {busy ? "Generating..." : "Generate objectives"}
                   </button>
@@ -639,7 +639,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                 <p className="text-xs text-[#6b7280] mt-1.5">Leave blank and AI will suggest a title from your description.</p>
               </div>
               <div className="mt-2">
-                <button type="button" onClick={onClose} className="life-btn life-btn--secondary">
+                <button type="button" onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">
                   &larr; Cancel
                 </button>
               </div>
@@ -727,7 +727,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   type="button"
                   onClick={goToSetup}
                   disabled={objectives.filter((o) => o.trim()).length === 0}
-                  className="life-btn life-btn--primary"
+                  className="life-btn life-btn--primary life-btn--sm"
                 >
                   Continue &rarr;
                 </button>
@@ -856,7 +856,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                   type="button"
                   onClick={generatePlan}
                   disabled={busy}
-                  className="life-btn life-btn--primary"
+                  className="life-btn life-btn--primary life-btn--sm"
                 >
                   {busy ? "Generating storyboard..." : "✨ Generate storyboard"}
                 </button>
@@ -920,7 +920,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                         type="button"
                         onClick={() => decidePlan(false)}
                         disabled={busy}
-                        className="life-btn life-btn--secondary"
+                        className="life-btn life-btn--secondary life-btn--sm"
                       >
                         Cancel
                       </button>
@@ -941,7 +941,7 @@ export default function BuildWithAiWizard({ onClose, onComplete, defaultTheme, d
                 <div className="px-4 py-3 rounded-lg bg-[#fffbeb] border border-[#fde68a] text-sm text-[#92400e]">
                   <p className="font-semibold">The course was created, but {imageOutcome.failed.length} picture{imageOutcome.failed.length === 1 ? "" : "s"} could not be added.</p>
                   <p className="mt-1 text-xs">{imageOutcome.failed.map((f) => `${f.label}: ${f.reason}`).join("; ")}. Add {imageOutcome.failed.length === 1 ? "it" : "them"} by hand in the editor.</p>
-                  <button type="button" onClick={() => courseIdRef.current && onComplete(courseIdRef.current)} className="life-btn life-btn--primary mt-3">
+                  <button type="button" onClick={() => courseIdRef.current && onComplete(courseIdRef.current)} className="life-btn life-btn--primary life-btn--sm mt-3">
                     Open the storyboard
                   </button>
                 </div>

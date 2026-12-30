@@ -1,5 +1,6 @@
 import { useSearchParams, useNavigate, useParams } from "react-router-dom";
 import { Suspense, useEffect, useState, useRef, useCallback } from "react";
+import { CheckboxIndicator } from "../components/common/Checkbox";
 import { useAuth, isSuperAdmin } from "../context/AuthContext";
 import AiAssistant from "../components/common/AiAssistant";
 import CourseStructureMapView from "../components/course/CourseStructureMapView";
@@ -1124,19 +1125,8 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
                 { key: "hidePartiallyCorrect",      label: "Hide partially correct feedback on the question and result page" },
               ] as { key: keyof typeof componentConfig; label: string }[]
             ).map(({ key, label }) => (
-              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg hover:bg-[var(--life-neutral-020)] cursor-pointer group">
-                <div
-                  onClick={() => toggleConfig(key)}
-                  className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                    componentConfig[key] ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-                  }`}
-                >
-                  {componentConfig[key] && (
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                  )}
-                </div>
+              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group">
+                <span className="contents" onClick={() => toggleConfig(key)}><CheckboxIndicator checked={!!(componentConfig[key])} /></span>
                 <span className="text-xs text-[var(--life-neutral-700)] leading-snug">{label}</span>
               </label>
             ))}
@@ -1786,7 +1776,7 @@ function MenuPanel({ initialMenuName }: { initialMenuName?: string }) {
                 </div>
                 <div className="flex gap-1.5 shrink-0">
                   <button type="button" onClick={() => pickFile((u) => set("logoUrl", u))} className="life-btn life-btn--secondary life-btn--sm">Replace</button>
-                  <button type="button" onClick={() => set("logoUrl", null)} className="text-xs px-2.5 py-1.5 border border-[#fca5a5] rounded-lg text-[var(--life-critical-600)] hover:bg-[var(--life-critical-050)] transition-colors">Remove</button>
+                  <button type="button" onClick={() => set("logoUrl", null)} className="life-btn life-btn--danger-outline life-btn--sm">Remove</button>
                 </div>
               </div>
             ) : (
@@ -1985,19 +1975,8 @@ function CheckboxRow({
   disabled?: boolean;
 }) {
   return (
-    <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : "hover:bg-[var(--life-neutral-020)]"}`}>
-      <div
-        onClick={() => !disabled && onChange(!checked)}
-        className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors ${
-          checked ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-        }`}
-      >
-        {checked && (
-          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        )}
-      </div>
+    <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
+      <span className="contents" onClick={() => !disabled && onChange(!checked)}><CheckboxIndicator checked={!!(checked)} /></span>
       <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{label}</span>
     </label>
   );
@@ -2292,19 +2271,8 @@ function CpCheckboxMulti({
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <label key={opt.value} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer hover:bg-[var(--life-neutral-020)] transition-colors group">
-              <div
-                onClick={() => toggle(opt.value)}
-                className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                  checked ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-                }`}
-              >
-                {checked && (
-                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                )}
-              </div>
+            <label key={opt.value} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer transition-colors group">
+              <span className="contents" onClick={() => toggle(opt.value)}><CheckboxIndicator checked={!!(checked)} /></span>
               <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{opt.label}</span>
             </label>
           );

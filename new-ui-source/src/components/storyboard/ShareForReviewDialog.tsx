@@ -252,14 +252,14 @@ export default function ShareForReviewDialog({
         </div>
 
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="life-btn life-btn--secondary">
+          <button type="button" onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">
             Cancel
           </button>
           <button
             type="button"
             onClick={() => void handleShare()}
             disabled={sharing || loading}
-            className="life-btn life-btn--primary"
+            className="life-btn life-btn--primary life-btn--sm"
           >
             {sharing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
             Share

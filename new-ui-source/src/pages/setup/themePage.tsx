@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { CheckboxIndicator } from "../../components/common/Checkbox";
 import { saveThemeForCourse, saveThemeVariables, getThemePresets, saveThemePreset, applyThemePreset, getThemePresetParentTheme, renameThemePreset, deleteThemePreset, getThemeTypeVariablesSchemaByLabel, type ThemePreset } from "../../api/adaptAuthoring";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import InfoIcon, { InfoFieldLabel } from "../../components/common/InfoIcon";
@@ -500,19 +501,8 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
                 { key: "hidePartiallyCorrect",      label: "Hide partially correct feedback on the question and result topic" },
               ] as { key: keyof typeof componentConfig; label: string }[]
             ).map(({ key, label }) => (
-              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg hover:bg-[var(--life-neutral-020)] cursor-pointer group">
-                <div
-                  onClick={() => toggleConfig(key)}
-                  className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors cursor-pointer ${
-                    componentConfig[key] ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-                  }`}
-                >
-                  {componentConfig[key] && (
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                  )}
-                </div>
+              <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group">
+                <span className="contents" onClick={() => toggleConfig(key)}><CheckboxIndicator checked={!!(componentConfig[key])} /></span>
                 <span className="text-xs text-[var(--life-neutral-700)] leading-snug">{label}</span>
               </label>
             ))}
@@ -1138,7 +1128,7 @@ function LifeListField({
             <button
               type="button"
               onClick={() => onRemove(index)}
-              className="life-btn life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] hover:!bg-[var(--life-critical-050)]"
+              className="life-btn life-btn--danger-outline"
             >
               Remove
             </button>
@@ -3259,7 +3249,7 @@ function ManagePresetsModal({
                       onClick={() => { setConfirmDeleteTarget(preset); cancelEdit(); }}
                       title="Delete preset"
                       disabled={deletingId === preset._id}
-                      className="life-btn life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] enabled:hover:!bg-[var(--life-critical-050)]"
+                      className="life-btn life-btn--danger-outline"
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>

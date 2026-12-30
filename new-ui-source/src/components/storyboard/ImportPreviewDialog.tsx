@@ -281,12 +281,12 @@ export default function ImportPreviewDialog({
         </div>
 
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="life-btn life-btn--secondary">Cancel</button>
+          <button type="button" onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">Cancel</button>
           <button
             type="button"
             onClick={() => onConfirm(mode)}
             disabled={!!blocked}
-            className={`life-btn ${mode === 'replace' ? 'life-btn--danger' : 'life-btn--primary'}`}
+            className={`life-btn life-btn--sm ${mode === 'replace' ? 'life-btn--danger' : 'life-btn--primary'}`}
           >
             {mode === 'replace' ? 'Replace storyboard' : mode === 'reimport' ? 'Update content' : 'Confirm import'}
           </button>

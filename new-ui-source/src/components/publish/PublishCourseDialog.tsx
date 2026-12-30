@@ -127,10 +127,10 @@ export default function PublishCourseDialog({
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-[var(--life-neutral-050)] bg-[var(--life-neutral-020)]">
           {phase === "confirm" && (
             <>
-              <button type="button" onClick={onClose} className="life-btn life-btn--secondary">
+              <button type="button" onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">
                 Cancel
               </button>
-              <button type="button" onClick={onConfirm} className="life-btn life-btn--primary">
+              <button type="button" onClick={onConfirm} className="life-btn life-btn--primary life-btn--sm">
                 Publish
               </button>
             </>
@@ -141,16 +141,16 @@ export default function PublishCourseDialog({
             </button>
           )}
           {phase === "success" && (
-            <button type="button" onClick={onClose} className="life-btn life-btn--primary">
+            <button type="button" onClick={onClose} className="life-btn life-btn--primary life-btn--sm">
               Done
             </button>
           )}
           {phase === "error" && (
             <>
-              <button type="button" onClick={onClose} className="life-btn life-btn--secondary">
+              <button type="button" onClick={onClose} className="life-btn life-btn--secondary life-btn--sm">
                 Close
               </button>
-              <button type="button" onClick={onConfirm} className="life-btn life-btn--primary">
+              <button type="button" onClick={onConfirm} className="life-btn life-btn--primary life-btn--sm">
                 Try Again
               </button>
             </>

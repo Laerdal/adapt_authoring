@@ -536,7 +536,7 @@ export default function SamaritanWorkspace({
               <span className="flex-1">
                 Samaritan&apos;s changes were saved, but this page could not be refreshed. Editing stays locked so the old content is not saved over them.
               </span>
-              <button type="button" disabled={busy} onClick={retryReload} className="px-2 py-1 rounded bg-red-700 text-white disabled:opacity-40">
+              <button type="button" disabled={busy} onClick={retryReload} className="life-btn life-btn--danger life-btn--sm">
                 Retry
               </button>
             </div>

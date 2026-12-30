@@ -60,12 +60,12 @@ export function UnsavedChangesModal({
           </button>
         </div>
         <p className="text-sm text-[var(--life-neutral-600)] mb-6">{message}</p>
-        <div className="flex gap-3">
+        <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onDiscard}
             disabled={isSaving}
-            className="life-btn life-btn--secondary flex-1"
+            className="life-btn life-btn--secondary life-btn--sm"
           >
             {discardLabel}
           </button>
@@ -74,7 +74,7 @@ export function UnsavedChangesModal({
               type="button"
               onClick={onStay}
               disabled={isSaving}
-              className="life-btn life-btn--secondary flex-1"
+              className="life-btn life-btn--secondary life-btn--sm"
             >
               {stayLabel}
             </button>
@@ -83,7 +83,7 @@ export function UnsavedChangesModal({
             type="button"
             onClick={onSave}
             disabled={isSaving}
-            className="life-btn life-btn--primary flex-1"
+            className="life-btn life-btn--primary life-btn--sm"
           >
             {isSaving ? savingLabel : saveLabel}
           </button>

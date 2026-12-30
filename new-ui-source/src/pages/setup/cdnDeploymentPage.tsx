@@ -713,15 +713,16 @@ export function CdnDeploymentPage({
                   </p>
                 )}
               
-                <label className="relative flex items-start gap-3 cursor-pointer group">
+                <label className="relative flex items-start gap-2 cursor-pointer group">
                   <input
                     type="checkbox"
                     checked={includeExport}
                     onChange={(e) => setIncludeExport(e.target.checked)}
                     aria-label="Include the source code as part of the CDN deployment"
-                    className="life-check mt-0.5"
+                    className="sr-only peer"
                   />
-                  <span className="text-sm text-[var(--life-neutral-700)] flex items-center gap-1.5">
+<CheckboxIndicator checked={!!(includeExport)} />
+                  <span className="text-[13px] text-[var(--life-neutral-850)] flex items-center gap-1.5">
                     Include the <strong>source code</strong> as part of the CDN deployment.
                     <InfoIcon
                       label="Include the source code as part of the CDN deployment"

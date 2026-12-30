@@ -405,14 +405,14 @@ export default function ImageCropper({ src, aspectRatio, onApply, onCancel }: Im
         <button
           type="button"
           onClick={onCancel}
-          className="life-btn life-btn--secondary"
+          className="life-btn life-btn--secondary life-btn--sm"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={apply}
-          className="life-btn life-btn--primary"
+          className="life-btn life-btn--primary life-btn--sm"
         >
           Apply Crop
         </button>

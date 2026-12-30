@@ -189,19 +189,19 @@ export default function GenerateDialog({
           style={{ borderTop: '1px solid var(--life-color-border-subtle)' }}
         >
           {result ? (
-            <button type="button" onClick={onDone ?? onClose} className="life-btn life-btn--primary">
+            <button type="button" onClick={onDone ?? onClose} className="life-btn life-btn--primary life-btn--sm">
               Done
             </button>
           ) : (
             <>
-              <button type="button" onClick={onClose} disabled={running} className="life-btn life-btn--secondary">
+              <button type="button" onClick={onClose} disabled={running} className="life-btn life-btn--secondary life-btn--sm">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
                 disabled={!plan || blocked || running}
-                className="life-btn life-btn--primary"
+                className="life-btn life-btn--primary life-btn--sm"
               >
                 {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />}
                 {running ? 'Generating…' : 'Generate'}

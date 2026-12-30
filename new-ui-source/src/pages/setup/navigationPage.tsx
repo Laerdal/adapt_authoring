@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import AssetPickerModal from "../../components/common/AssetPickerModal";
+import { CheckboxIndicator } from "../../components/common/Checkbox";
 import EditorMaskIcon from "../../components/editor/EditorMaskIcon";
 import { SaveChangesButton } from "./SaveChangesButton";
 import { SaveStatusToast } from "./SaveStatusToast";
@@ -41,19 +42,8 @@ function CheckboxRow({
   disabled?: boolean;
 }) {
   return (
-    <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : "hover:bg-[var(--life-neutral-020)]"}`}>
-      <div
-        onClick={() => !disabled && onChange(!checked)}
-        className={`mt-0.5 w-4 h-4 rounded shrink-0 border-2 flex items-center justify-center transition-colors ${
-          checked ? "bg-[var(--life-primary-500)] border-[var(--life-primary-500)]" : "border-[var(--life-neutral-200)] bg-white group-hover:border-[var(--life-primary-300)]"
-        }`}
-      >
-        {checked && (
-          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        )}
-      </div>
+    <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
+      <span className="contents" onClick={() => !disabled && onChange(!checked)}><CheckboxIndicator checked={!!(checked)} /></span>
       <span className="text-sm text-[var(--life-neutral-700)] leading-snug">
         {label}
         {hint ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}
@@ -249,18 +239,10 @@ function FooterButtonRow({
 }) {
   return (
     <div className="w-full flex items-center gap-3 px-3 py-2.5 group">
-      <button
-        type="button"
-        onClick={() => onChange(!checked)}
-        role="checkbox"
-        aria-label={`Toggle ${label} button`}
-        aria-checked={checked}
-        className="life-checkbox shrink-0"
-      >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
-      </button>
+      <label className="shrink-0 inline-flex cursor-pointer">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={`Toggle ${label} button`} className="sr-only peer" />
+        <CheckboxIndicator checked={checked} />
+      </label>
       <span className={`shrink-0 ${checked ? "text-[var(--life-primary-500)]" : "text-[var(--life-neutral-400)]"}`}>{icon}</span>
       <input
         type="text"
@@ -635,7 +617,7 @@ export function NavigationPage({
                           <button
                             type="button"
                             onClick={() => setHeaderLogo({ src: "", assetId: undefined })}
-                            className="life-btn life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] hover:!bg-[var(--life-critical-050)]"
+                            className="life-btn life-btn--danger-outline"
                           >
                             Remove
                           </button>

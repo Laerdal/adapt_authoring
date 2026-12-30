@@ -113,7 +113,7 @@ export default function ArticleSettingsPanel({
                   onDelete();
                 }
               }}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-[var(--life-critical-600)] text-[var(--life-critical-600)] hover:bg-[var(--life-critical-100)] rounded-lg text-sm font-medium transition-colors"
+              className="life-btn life-btn--danger-outline w-full"
             >
                 <EditorMaskIcon file="delete-icon.svg" className="block w-[14px] h-[14px] shrink-0 bg-current" />
               Delete Article

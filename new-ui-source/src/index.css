@@ -82,6 +82,8 @@ a#atlwdg-trigger {
   --life-warning-050: #FDF0E7;
 
   /* Feedback — Critical (color.critical.*) */
+  --life-critical-800: #5C151E;
+  --life-critical-700: #871E2A;
   --life-critical-600: #B42536;
   --life-critical-500: #DC3449;
   --life-critical-100: #FDDEE2;

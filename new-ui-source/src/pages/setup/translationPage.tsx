@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import LifeSelect from "@/components/common/LifeSelect";
+import { CheckboxIndicator } from "../../components/common/Checkbox";
 import { useNavigate } from "react-router-dom";
 import {
   cancelMediaLocateTranslation,
@@ -323,7 +324,7 @@ function ActionButton({
   const variantClass = {
     primary: "life-btn--primary",
     secondary: "life-btn--secondary",
-    danger: "life-btn--secondary !text-[var(--life-critical-600)] !border-[var(--life-critical-500)] enabled:hover:!bg-[var(--life-critical-050)]",
+    danger: "life-btn--danger-outline",
   }[variant];
 
   return (
@@ -1190,12 +1191,14 @@ export function TranslationPage({ courseId, courseTitle }: { courseId?: string; 
                 <section className="rounded-[16px] border border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-default)] px-4 py-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)] sm:px-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="flex flex-wrap items-center gap-6">
-                      <label className="inline-flex items-center gap-3 text-[15px] text-[var(--life-color-text-default)]">
-                        <input type="checkbox" checked={showGlobalStrings} onChange={(event) => setShowGlobalStrings(event.target.checked)} className="life-check" />
+                      <label className="inline-flex items-center gap-2 text-[13px] text-[var(--life-color-text-default)]">
+                        <input type="checkbox" checked={showGlobalStrings} onChange={(event) => setShowGlobalStrings(event.target.checked)} className="sr-only peer" />
+<CheckboxIndicator checked={!!(showGlobalStrings)} />
                         Global Strings
                       </label>
-                      <label className="inline-flex items-center gap-3 text-[15px] text-[var(--life-color-text-default)]">
-                        <input type="checkbox" checked={showCourseStrings} onChange={(event) => setShowCourseStrings(event.target.checked)} className="life-check" />
+                      <label className="inline-flex items-center gap-2 text-[13px] text-[var(--life-color-text-default)]">
+                        <input type="checkbox" checked={showCourseStrings} onChange={(event) => setShowCourseStrings(event.target.checked)} className="sr-only peer" />
+<CheckboxIndicator checked={!!(showCourseStrings)} />
                         Course Strings
                       </label>
                     </div>
@@ -1417,11 +1420,13 @@ export function TranslationPage({ courseId, courseTitle }: { courseId?: string; 
                         <h4 className="text-[20px] font-semibold tracking-normal text-[var(--life-color-text-default)]">Export Translation File</h4>
                         <div className="mt-5 space-y-4 text-[16px] text-[var(--life-color-text-default)]">
                           <label className="flex items-center gap-3">
-                            <input type="checkbox" checked={xliffIncludeExternalAssets} onChange={(event) => setXliffIncludeExternalAssets(event.target.checked)} className="life-check" />
+                            <input type="checkbox" checked={xliffIncludeExternalAssets} onChange={(event) => setXliffIncludeExternalAssets(event.target.checked)} className="sr-only peer" />
+<CheckboxIndicator checked={!!(xliffIncludeExternalAssets)} />
                             Include links to external assets
                           </label>
                           <label className="flex items-center gap-3">
-                            <input type="checkbox" checked={xliffIncludeEmptyTarget} onChange={(event) => setXliffIncludeEmptyTarget(event.target.checked)} className="life-check" />
+                            <input type="checkbox" checked={xliffIncludeEmptyTarget} onChange={(event) => setXliffIncludeEmptyTarget(event.target.checked)} className="sr-only peer" />
+<CheckboxIndicator checked={!!(xliffIncludeEmptyTarget)} />
                             Include empty <code className="rounded bg-[var(--life-color-bg-surface-subtle)] px-1 py-0.5 text-sm">&lt;target&gt;</code> tag attributes
                           </label>
                           <ActionButton
@@ -1470,7 +1475,8 @@ export function TranslationPage({ courseId, courseTitle }: { courseId?: string; 
                             <input type="file" accept=".xliff,.xlf" className="hidden" onChange={(event) => setXliffFile(event.target.files?.[0] || null)} />
                           </label>
                           <label className="flex items-center gap-3 text-[16px] text-[var(--life-color-text-default)]">
-                            <input type="checkbox" checked={xliffSkipValidation} onChange={(event) => setXliffSkipValidation(event.target.checked)} className="life-check" />
+                            <input type="checkbox" checked={xliffSkipValidation} onChange={(event) => setXliffSkipValidation(event.target.checked)} className="sr-only peer" />
+<CheckboxIndicator checked={!!(xliffSkipValidation)} />
                             Skip validation for empty/missing strings?
                           </label>
                           <div className="flex flex-wrap gap-3">
@@ -1538,10 +1544,10 @@ export function TranslationPage({ courseId, courseTitle }: { courseId?: string; 
                           </SectionField>
                           <label className="space-y-2">
                             <span className="text-xs font-semibold uppercase tracking-normal text-[var(--life-color-text-subtle)]">Prompt mode</span>
-                            <div className="flex items-center gap-3 rounded-2xl border border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-subtle)] px-4 py-4 text-[15px] text-[var(--life-neutral-700)]"><input type="checkbox" checked={leatsEditingPrompt} onChange={(event) => setLeatsEditingPrompt(event.target.checked)} /> Use custom prompt for this run</div>
+                            <div className="flex items-center gap-3 rounded-2xl border border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-subtle)] px-4 py-4 text-[15px] text-[var(--life-neutral-700)]"><input type="checkbox" checked={leatsEditingPrompt} onChange={(event) => setLeatsEditingPrompt(event.target.checked)} className="sr-only peer" /><CheckboxIndicator checked={leatsEditingPrompt} /> Use custom prompt for this run</div>
                           </label>
                         </div>
-                        <label className="flex items-center gap-3 rounded-2xl border border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-subtle)] px-4 py-4 text-[15px] text-[var(--life-neutral-700)]"><input type="checkbox" checked={leatsIncludeExternalAssets} onChange={(event) => setLeatsIncludeExternalAssets(event.target.checked)} /> Include external asset links</label>
+                        <label className="flex items-center gap-3 rounded-2xl border border-[var(--life-color-border-subtle)] bg-[var(--life-color-bg-surface-subtle)] px-4 py-4 text-[15px] text-[var(--life-neutral-700)]"><input type="checkbox" checked={leatsIncludeExternalAssets} onChange={(event) => setLeatsIncludeExternalAssets(event.target.checked)} className="sr-only peer" /><CheckboxIndicator checked={leatsIncludeExternalAssets} /> Include external asset links</label>
                         <SectionField label={leatsEditingPrompt ? "Custom prompt" : "Prompt preview"} hint="Save or reset the prompt content before starting the translation run.">
                           {leatsEditingPrompt ? (
                             <textarea value={leatsPromptDraft} onChange={(event) => setLeatsPromptDraft(event.target.value)} rows={14} className="life-field" />

@@ -144,7 +144,7 @@ export default function ComponentSettingsPanel({
         <button
           type="button"
           onClick={onDelete}
-          className="px-3 py-2 text-sm font-medium text-[var(--life-critical-600)] border border-[var(--life-critical-100)] rounded-lg hover:bg-[var(--life-critical-100)] transition-colors"
+          className="life-btn life-btn--danger-outline"
         >
           <EditorMaskIcon file="delete-icon.svg" className="inline-block w-[14px] h-[14px] mr-2 align-[-2px] shrink-0 bg-current" />
           Delete Component

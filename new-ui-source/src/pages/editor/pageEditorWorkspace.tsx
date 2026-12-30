@@ -1841,8 +1841,9 @@ function NavigationFooterButtonsField({
                 checked={checked}
                 onChange={(event) => onChange(`_buttons.${buttonKey}._enableOverride`, event.target.checked ? "enable" : "disable")}
                 aria-label={`${label} button enabled`}
-                className="life-check mt-0.5"
+                className="sr-only peer"
               />
+<CheckboxIndicator checked={!!(checked)} />
             </label>
             <span className={`shrink-0 ${checked ? "text-[var(--life-primary-500)]" : "text-[var(--life-neutral-400)]"}`}>{NAV_FOOTER_BUTTON_ICONS[buttonKey]}</span>
             <input
@@ -2404,8 +2405,9 @@ function TopicCheckbox({
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
         aria-label={label}
-        className="life-check mt-0.5"
+        className="sr-only peer"
       />
+<CheckboxIndicator checked={!!(checked)} />
       <span className="min-w-0 leading-snug">
         {label}
         {hint ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}
@@ -2952,8 +2954,9 @@ function SaveAsTemplateModal({
               checked={isShared}
               onChange={(event) => setIsShared(event.target.checked)}
               aria-label="Share with all users"
-              className="life-check mt-0.5"
+              className="sr-only peer"
             />
+<CheckboxIndicator checked={!!(isShared)} />
             <span className="text-sm font-semibold text-[var(--life-neutral-700)]">Share with all users</span>
           </label>
           <p className="text-[12px] text-[var(--life-neutral-300)] -mt-1">
