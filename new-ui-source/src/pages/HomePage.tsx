@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CourseCard } from '@/components/course'
+import { useEscapeToClose } from '@/components/common/useEscapeToClose'
 import AiAssistant from '@/components/common/AiAssistant'
 import PermissionDeniedModal from '@/components/common/PermissionDeniedModal'
 import { useAuth, isSuperAdmin, canManageCourses } from '@/context/AuthContext'
@@ -276,6 +277,14 @@ export default function HomePage() {
     document.addEventListener('mousedown', handleMouseDown)
     return () => document.removeEventListener('mousedown', handleMouseDown)
   }, [])
+
+  // Escape closes whichever toolbar / create-dialog dropdown is open (one at a time).
+  useEscapeToClose(sortOpen || tagFilterOpen || themeOpen || menuOpen, () => {
+    setSortOpen(false)
+    setTagFilterOpen(false)
+    setThemeOpen(false)
+    setMenuOpen(false)
+  })
 
   function openCreateModal() {
     setNewTitle('')

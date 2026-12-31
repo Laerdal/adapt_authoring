@@ -1126,7 +1126,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
               ] as { key: keyof typeof componentConfig; label: string }[]
             ).map(({ key, label }) => (
               <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group">
-                <span className="contents" onClick={() => toggleConfig(key)}><CheckboxIndicator checked={!!(componentConfig[key])} /></span>
+                <input type="checkbox" checked={!!(componentConfig[key])} onChange={() => toggleConfig(key)} aria-label={label} className="sr-only peer" /><CheckboxIndicator checked={!!(componentConfig[key])} />
                 <span className="text-xs text-[var(--life-neutral-700)] leading-snug">{label}</span>
               </label>
             ))}
@@ -1976,7 +1976,7 @@ function CheckboxRow({
 }) {
   return (
     <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
-      <span className="contents" onClick={() => !disabled && onChange(!checked)}><CheckboxIndicator checked={!!(checked)} /></span>
+      <input type="checkbox" checked={!!(checked)} onChange={() => onChange(!checked)} disabled={disabled} aria-label={label} className="sr-only peer" /><CheckboxIndicator checked={!!(checked)} />
       <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{label}</span>
     </label>
   );
@@ -2272,7 +2272,7 @@ function CpCheckboxMulti({
           const checked = selected.includes(opt.value);
           return (
             <label key={opt.value} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer transition-colors group">
-              <span className="contents" onClick={() => toggle(opt.value)}><CheckboxIndicator checked={!!(checked)} /></span>
+              <input type="checkbox" checked={!!(checked)} onChange={() => toggle(opt.value)} aria-label={opt.label} className="sr-only peer" /><CheckboxIndicator checked={!!(checked)} />
               <span className="text-sm text-[var(--life-neutral-700)] leading-snug">{opt.label}</span>
             </label>
           );

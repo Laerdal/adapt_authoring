@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { canManageCourses, useAuth } from "@/context/AuthContext";
+import { useEscapeToClose } from "@/components/common/useEscapeToClose";
 import ProfileMenu from "@/components/common/ProfileMenu";
 import { lifeButtonClass } from "@/components/common/Button";
 
@@ -85,6 +86,8 @@ export default function CommonCourseTopBarRow({
   const canOpenCourseSettings = canManageCourses(user);
   const canOpenCourseEditor = canManageCourses(user);
   const canOpenStoryboard = canManageCourses(user);
+
+  useEscapeToClose(previewMenuOpen && previewMode === "menu", () => setPreviewMenuOpen(false));
 
   useEffect(() => {
     if (!previewMenuOpen || previewMode !== "menu") return;

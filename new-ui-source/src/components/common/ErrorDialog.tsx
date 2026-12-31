@@ -10,6 +10,8 @@ export interface ErrorDialogProps {
   onPrimary?: () => void;
   onSecondary?: () => void;
   onClose: () => void;
+  /** Tailwind z-index class for the overlay; raise it to appear above other modals. */
+  zIndexClass?: string;
 }
 
 export default function ErrorDialog({
@@ -22,6 +24,7 @@ export default function ErrorDialog({
   onPrimary,
   onSecondary,
   onClose,
+  zIndexClass = "z-50",
 }: ErrorDialogProps) {
   const [debugOpen, setDebugOpen] = useState(false);
 
@@ -38,7 +41,7 @@ export default function ErrorDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/40 px-4`}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

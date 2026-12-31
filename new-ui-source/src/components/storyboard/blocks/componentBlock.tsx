@@ -36,6 +36,8 @@ import { resolveCommentAnchor } from '../commentAnchor';
 import type { AssetKind } from '@/api/adaptAuthoring';
 import AssetPickerModal from '@/components/common/AssetPickerModal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import ErrorDialog from '@/components/common/ErrorDialog';
+import { verifyExternalAsset } from '@/utils/externalAsset';
 import { BasicRichTextEditor } from '@/components/common';
 import { sanitizeEditorHtml } from '@/components/common/BasicRichTextEditor';
 import { CheckboxIndicator } from '@/components/common/Checkbox';
@@ -324,13 +326,23 @@ function AssetField({
   const [external, setExternal] = useState(false);
   const [url, setUrl] = useState('');
   const [urlError, setUrlError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [externalError, setExternalError] = useState<string | null>(null);
   const has = !!(value && (value.link || value.url));
 
-  const applyExternal = () => {
+  const applyExternal = async () => {
+    if (checking) return;
     const trimmed = url.trim();
     if (!trimmed) return;
     if (assetType === 'h5p' && !h5pEmbedUrl(trimmed)) {
       setUrlError('Use an HTTP(S) embed-page URL. Upload .h5p packages through the asset library.');
+      return;
+    }
+    setChecking(true);
+    const problem = await verifyExternalAsset(trimmed, assetType);
+    setChecking(false);
+    if (problem) {
+      setExternalError(problem);
       return;
     }
     onChange({ link: trimmed, url: trimmed, external: true });
@@ -364,13 +376,13 @@ function AssetField({
             onChange={(e) => { setUrl(e.target.value); setUrlError(''); }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter') applyExternal();
+              if (e.key === 'Enter') void applyExternal();
             }}
             placeholder={EXTERNAL_ASSET_PLACEHOLDER[assetType]}
             className={inputCls}
           />
-          <button type="button" onClick={applyExternal} className="life-btn life-btn--primary life-btn--sm">
-            Add
+          <button type="button" onClick={() => void applyExternal()} disabled={checking} className="life-btn life-btn--primary life-btn--sm">
+            {checking ? 'Checking…' : 'Add'}
           </button>
           <button type="button" onClick={() => setExternal(false)} className="text-xs text-muted-foreground hover:text-foreground">
             Cancel
@@ -396,6 +408,13 @@ function AssetField({
           </button>
         </div>
       )}
+
+      <ErrorDialog
+        open={externalError !== null}
+        title="Invalid external asset"
+        message={externalError ?? ''}
+        onClose={() => setExternalError(null)}
+      />
 
       {picking && (
         <AssetPickerModal

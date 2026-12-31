@@ -28,6 +28,8 @@ import {
 import TopicAssetField, { detectAssetPreviewKind, toRenderableAssetUrl } from "../../components/common/AssetSelectionField";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import ErrorDialog from "../../components/common/ErrorDialog";
+import { verifyExternalAsset } from "../../utils/externalAsset";
+import { useEscapeToClose } from "../../components/common/useEscapeToClose";
 import { CheckboxIndicator } from "../../components/common/Checkbox";
 import CourseStructureMap from "../../components/course/CourseStructureMap";
 import { StructureIcon, STRUCTURE_ICON_COLOR_CLASS } from "../../components/course/StructureIcons";
@@ -1833,8 +1835,14 @@ function NavigationFooterButtonsField({
         // course-level text read-only, falling back to a "Home" placeholder.
         const isHomeButton = buttonKey === "_home";
 
+        // The custom button navigates to a page by id; the topic-level schema (and the
+        // classic authoring tool) expose that as a "Page ID" text field.
+        const pageIdSchema = buttonKey === "_custom" ? (buttonsSchema._custom?.properties as Record<string, BehaviourFieldSchema> | undefined)?._id : undefined;
+        const customPageId = typeof asRecord(storedButtons._custom)._id === "string" ? (asRecord(storedButtons._custom)._id as string) : "";
+
         return (
-          <div key={buttonKey} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[8px] border border-[var(--life-neutral-200)] bg-white">
+          <div key={buttonKey} className="flex flex-col gap-1.5">
+          <div className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[8px] border border-[var(--life-neutral-200)] bg-white">
             <label className="shrink-0 inline-flex items-center cursor-pointer group">
               <input
                 type="checkbox"
@@ -1859,6 +1867,23 @@ function NavigationFooterButtonsField({
                   : "hover:border-[var(--life-neutral-100)] bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--life-primary-500)] focus:border-transparent"
               }`}
             />
+          </div>
+          {pageIdSchema && checked && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="nav-footer-custom-page-id" className="text-[12px] font-semibold text-[var(--life-neutral-700)]">
+                {pageIdSchema.title || "Page ID"}
+              </label>
+              <input
+                id="nav-footer-custom-page-id"
+                type="text"
+                value={customPageId}
+                onChange={(event) => onChange("_buttons._custom._id", event.target.value)}
+                placeholder="Enter page ID"
+                title="Page the button opens. Leave blank to go to the start page."
+                className="life-field w-full"
+              />
+            </div>
+          )}
           </div>
         );
       })}
@@ -2553,6 +2578,8 @@ function TopicColorField({
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
+  useEscapeToClose(open, () => setOpen(false), triggerRef);
+
   // Live-updates onChange on every drag step (matches the old tool's
   // move.spectrum event, which pushes colour changes straight to the preview).
   useEffect(() => {
@@ -2812,13 +2839,30 @@ function ExternalAssetModal({
   onSave: (value: string) => void;
 }) {
   const [value, setValue] = useState(initialValue);
+  const [checking, setChecking] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const externalAssetHint = EXTERNAL_ASSET_HINTS[assetType ?? "image"] ?? EXTERNAL_ASSET_HINTS.image;
 
   useEffect(() => {
     if (open) {
       setValue(initialValue);
+      setChecking(false);
+      setErrorMessage(null);
     }
   }, [initialValue, open]);
+
+  const handleSave = async () => {
+    if (checking) return;
+    const trimmed = value.trim();
+    setChecking(true);
+    const problem = await verifyExternalAsset(trimmed, assetType ?? "image");
+    setChecking(false);
+    if (problem) {
+      setErrorMessage(problem);
+      return;
+    }
+    onSave(trimmed);
+  };
 
   if (!open) return null;
 
@@ -2852,8 +2896,17 @@ function ExternalAssetModal({
         </div>
         <div className="px-5 py-4 border-t border-[var(--life-neutral-200)] flex items-center justify-end gap-2.5">
           <button type="button" onClick={onCancel} className="life-btn life-btn--secondary">Cancel</button>
-          <button type="button" onClick={() => onSave(value.trim())} className="life-btn life-btn--primary">Save External Asset</button>
+          <button type="button" onClick={() => void handleSave()} disabled={checking} className="life-btn life-btn--primary">{checking ? "Checking…" : "Save External Asset"}</button>
         </div>
+      </div>
+      <div onClick={(event) => event.stopPropagation()}>
+        <ErrorDialog
+          open={errorMessage !== null}
+          title="Invalid external asset"
+          message={errorMessage ?? ""}
+          onClose={() => setErrorMessage(null)}
+          zIndexClass="z-[90]"
+        />
       </div>
     </div>,
     document.body
@@ -4607,6 +4660,13 @@ export default function CourseEditor({
     [extensionSchemasByLevel]
   );
 
+  // Always points at the clear handler from the LATEST render. The memoised
+  // asset context below must not capture an older copy: that copy reads stale
+  // `contentPages` and would write the whole extensions object back, wiping
+  // unsaved edits (e.g. Resources switch / items) when an asset is removed.
+  const clearTopicAssetSelectionRef = useRef<(pageId: string, target: TopicAssetTarget) => void>(() => {});
+  clearTopicAssetSelectionRef.current = (pageId, target) => clearTopicAssetSelection(pageId, target);
+
   const createExtensionAssetContext = useCallback(
     (
       level: "topic" | "section" | "contentGroup" | "component",
@@ -4630,7 +4690,7 @@ export default function CourseEditor({
       },
       onClear: (path, extensionKey) => {
         if (!extensionKey) return;
-        clearTopicAssetSelection(pageId, { scope: "extensionProperty", level, ...ids, extensionKey, path });
+        clearTopicAssetSelectionRef.current(pageId, { scope: "extensionProperty", level, ...ids, extensionKey, path });
       },
     }),
     [resolveTopicAssetPreviewUrl]

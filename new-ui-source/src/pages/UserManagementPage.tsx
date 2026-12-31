@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import AiAssistant from "@/components/common/AiAssistant";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ErrorDialog from "@/components/common/ErrorDialog";
+import { useEscapeToClose } from "@/components/common/useEscapeToClose";
 import Paginator from "@/components/common/Paginator";
 
 type Role = "Super Admin" | "Authenticated User" | "Course Creator";
@@ -103,6 +104,11 @@ export default function UserManagementPage() {
     document.addEventListener("mousedown", handleMouseDown);
     return () => document.removeEventListener("mousedown", handleMouseDown);
   }, []);
+
+  useEscapeToClose(roleMenuTarget !== null || actionMenuTarget !== null, () => {
+    setRoleMenuTarget(null);
+    setActionMenuTarget(null);
+  });
 
   function handleSearchChange(value: string) {
     if (!isValidEmailQuery(value)) {
@@ -321,7 +327,8 @@ export default function UserManagementPage() {
       )}
 
       {/* ── Table ── */}
-      <div className="flex-1 px-6 md:px-8 pb-4">
+      {/* Extra bottom padding keeps the paginator clear of the floating AI Assistant button */}
+      <div className="flex-1 px-6 md:px-8 pb-24">
         <div className="life-table-wrap life-table-wrap--visible">
           <table className="life-table min-w-[700px]">
             <thead>

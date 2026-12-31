@@ -16,6 +16,9 @@ import AssetSelectionField, { toRenderableAssetUrl } from "../../components/comm
 import { CheckboxIndicator } from "../../components/common/Checkbox";
 import { SaveChangesButton } from "./SaveChangesButton";
 import { SaveStatusToast } from "./SaveStatusToast";
+import ErrorDialog from "../../components/common/ErrorDialog";
+import { verifyExternalAsset } from "../../utils/externalAsset";
+import { useEscapeToClose } from "../../components/common/useEscapeToClose";
 import {
   getAppliedCourseMenuSettingsSchema,
   getSchemaHint,
@@ -422,6 +425,8 @@ function MenuDropdown({
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
+  useEscapeToClose(open, () => setOpen(false), btnRef);
+
   return (
     <div className="flex flex-col gap-1.5">
       <InfoFieldLabel label={label} hint={hint} className="text-[var(--life-neutral-700)]" />
@@ -558,10 +563,27 @@ function ExternalAssetModal({
   onSave: (value: string) => void;
 }) {
   const [value, setValue] = useState(initialValue);
+  const [checking, setChecking] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setValue(initialValue);
+    setChecking(false);
+    setErrorMessage(null);
   }, [initialValue, open]);
+
+  const handleSave = async () => {
+    if (checking) return;
+    const trimmed = value.trim();
+    setChecking(true);
+    const problem = await verifyExternalAsset(trimmed, "image");
+    setChecking(false);
+    if (problem) {
+      setErrorMessage(problem);
+      return;
+    }
+    onSave(trimmed);
+  };
 
   if (!open) return null;
 
@@ -595,9 +617,16 @@ function ExternalAssetModal({
         </div>
         <div className="px-5 py-4 border-t border-[var(--life-neutral-200)] flex items-center justify-end gap-2.5">
           <button type="button" onClick={onCancel} className="life-btn life-btn--secondary">Cancel</button>
-          <button type="button" onClick={() => onSave(value.trim())} className="life-btn life-btn--primary">Save External Asset</button>
+          <button type="button" onClick={() => void handleSave()} disabled={checking} className="life-btn life-btn--primary">{checking ? "Checking…" : "Save External Asset"}</button>
         </div>
       </div>
+      <ErrorDialog
+        open={errorMessage !== null}
+        title="Invalid external asset"
+        message={errorMessage ?? ""}
+        onClose={() => setErrorMessage(null)}
+        zIndexClass="z-[90]"
+      />
     </div>,
     document.body
   );
@@ -1047,6 +1076,7 @@ export function MenuPage({
   pendingNavigation?: string | null;
   onPendingNavigationHandled?: () => void;
 }) {
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [assetPickerTarget, setAssetPickerTarget] = useState<AssetTarget | null>(null);
   const [externalAssetTarget, setExternalAssetTarget] = useState<AssetTarget | null>(null);
   const [menuSchema, setMenuSchema] = useState<SetupSchemaNode | null>(null);
@@ -1218,6 +1248,7 @@ export function MenuPage({
   const handleSave = async () => {
     if (!courseId) return;
     setIsSaving(true);
+    setSaveError(null);
     try {
       const currentLinks = [
         config.logoSrc,
@@ -1285,6 +1316,8 @@ export function MenuPage({
       if (navTarget) onNavigationRequest?.(navTarget);
     } catch (err) {
       console.error("Failed to save menu settings", err);
+      const reason = err instanceof Error && err.message ? err.message : "Unknown error";
+      setSaveError(`Failed to save: ${reason}`);
     } finally {
       setIsSaving(false);
     }
@@ -1299,6 +1332,7 @@ export function MenuPage({
   return (
     <>
       <SaveStatusToast toast={saveSuccess ? { type: "success", message: "Changes saved successfully" } : null} onDismiss={() => setSaveSuccess(false)} />
+      <ErrorDialog open={!!saveError} title="Couldn't save" message={saveError ?? ""} onClose={() => setSaveError(null)} />
       <div className="flex flex-col h-full w-full bg-[var(--life-neutral-020)]">
         <div className="shrink-0 px-6 py-5 bg-white border-b border-[var(--life-neutral-100)] flex items-center gap-4">
           <div>

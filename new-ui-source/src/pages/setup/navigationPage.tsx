@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import AssetPickerModal from "../../components/common/AssetPickerModal";
 import { CheckboxIndicator } from "../../components/common/Checkbox";
 import EditorMaskIcon from "../../components/editor/EditorMaskIcon";
+import ErrorDialog from "../../components/common/ErrorDialog";
+import { verifyExternalAsset } from "../../utils/externalAsset";
 import { SaveChangesButton } from "./SaveChangesButton";
 import { SaveStatusToast } from "./SaveStatusToast";
 import InfoIcon, { InfoFieldLabel } from "../../components/common/InfoIcon";
@@ -43,7 +45,7 @@ function CheckboxRow({
 }) {
   return (
     <label className={`flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
-      <span className="contents" onClick={() => !disabled && onChange(!checked)}><CheckboxIndicator checked={!!(checked)} /></span>
+      <input type="checkbox" checked={!!(checked)} onChange={() => onChange(!checked)} disabled={disabled} aria-label={label} className="sr-only peer" /><CheckboxIndicator checked={!!(checked)} />
       <span className="text-sm text-[var(--life-neutral-700)] leading-snug">
         {label}
         {hint ? <InfoIcon label={label} hint={hint} className="ml-1 inline-flex align-middle" /> : null}
@@ -282,6 +284,25 @@ export function NavigationPage({
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [externalOpen, setExternalOpen] = useState(false);
+  const [externalLogoDraft, setExternalLogoDraft] = useState("");
+  const [externalLogoChecking, setExternalLogoChecking] = useState(false);
+  const [externalLogoError, setExternalLogoError] = useState<string | null>(null);
+
+  async function applyExternalLogo() {
+    if (externalLogoChecking) return;
+    const trimmed = externalLogoDraft.trim();
+    if (!trimmed) return;
+    setExternalLogoChecking(true);
+    const problem = await verifyExternalAsset(trimmed, "image");
+    setExternalLogoChecking(false);
+    if (problem) {
+      setExternalLogoError(problem);
+      return;
+    }
+    setHeaderLogo({ src: trimmed, assetId: undefined });
+    setExternalLogoDraft("");
+    setExternalOpen(false);
+  }
   const [courseSchema, setCourseSchema] = useState<SetupSchemaNode | null>(null);
   const [configSchema, setConfigSchema] = useState<SetupSchemaNode | null>(null);
   // Single-open accordion: only one section expanded at a time; all collapsed on load.
@@ -652,10 +673,22 @@ export function NavigationPage({
                       <NavTextInput
                         label={getSchemaLabel(getSchemaNode(headerLogoSchema, "_items", "src"), "External asset URL")}
                         hint={getSchemaHint(getSchemaNode(headerLogoSchema, "_items", "src"))}
-                        value={s.headerLogo.src}
-                        onChange={(v) => setHeaderLogo({ src: v, assetId: undefined })}
+                        value={externalLogoDraft}
+                        onChange={setExternalLogoDraft}
                         placeholder="https://example.com/logo.png"
                       />
+                    )}
+                    {externalOpen && !s.headerLogo.src && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => void applyExternalLogo()}
+                          disabled={externalLogoChecking || !externalLogoDraft.trim()}
+                          className="life-btn life-btn--primary"
+                        >
+                          {externalLogoChecking ? "Checking…" : "Apply"}
+                        </button>
+                      </div>
                     )}
 
                     <div className="flex flex-col gap-0.5">
@@ -804,6 +837,7 @@ export function NavigationPage({
       {/* Floating "Unsaved changes" bar — only while the form is dirty */}
       {/* Success / error toast */}
       <SaveStatusToast toast={toast} onDismiss={() => setToast(null)} autoHideMs={3500} />
+      <ErrorDialog open={externalLogoError !== null} title="Invalid external asset" message={externalLogoError ?? ""} onClose={() => setExternalLogoError(null)} />
 
       {assetPickerOpen && (
         <AssetPickerModal

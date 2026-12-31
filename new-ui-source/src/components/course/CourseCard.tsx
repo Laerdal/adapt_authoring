@@ -7,6 +7,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ErrorDialog from "@/components/common/ErrorDialog";
 import { stripHtmlToText } from "@/utils/format";
 import { lifeButtonClass } from "@/components/common/Button";
+import { useEscapeToClose } from "@/components/common/useEscapeToClose";
 
 interface CourseCardProps {
   id: number;
@@ -48,6 +49,7 @@ export default function CourseCard({
   const [cropSrc, setCropSrc]               = useState<string | null>(null);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const menuRef                             = useRef<HTMLDivElement>(null);
+  useEscapeToClose(menuOpen, () => setMenuOpen(false));
   const trimmedTitle = editTitle.trim();
 
   function addTag() {

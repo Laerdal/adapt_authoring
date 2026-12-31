@@ -171,7 +171,8 @@ export default function TemplateManagementPage() {
 
   return (
     <>
-      <div className="px-4 sm:px-6 md:px-8 py-5 md:py-6">
+      {/* Extra bottom padding keeps the paginator clear of the floating AI Assistant button */}
+      <div className="px-4 sm:px-6 md:px-8 pt-5 md:pt-6 pb-24">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
           <div>

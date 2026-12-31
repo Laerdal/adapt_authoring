@@ -7,6 +7,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useEscapeToClose } from "@/components/common/useEscapeToClose";
 
 const ICON_BASE = "/new/assets/icons";
 
@@ -53,6 +54,7 @@ export default function PublishMenuButton({
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   const MENU_WIDTH = 260;
+  useEscapeToClose(open, () => setOpen(false), btnRef);
 
   useLayoutEffect(() => {
     if (!open || !btnRef.current) return;

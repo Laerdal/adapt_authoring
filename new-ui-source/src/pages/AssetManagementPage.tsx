@@ -7,6 +7,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import type { AssetPickerResult, AssetPickerType } from "@/types/assetPicker";
 import { SaveStatusToast } from "./setup/SaveStatusToast";
 import { lifeButtonClass } from "@/components/common/Button";
+import { useEscapeToClose } from "@/components/common/useEscapeToClose";
 
 type Asset = DashboardAsset;
 
@@ -695,6 +696,8 @@ export function AssetManagementWorkspace({
     document.addEventListener("mousedown", handleMouseDown);
     return () => document.removeEventListener("mousedown", handleMouseDown);
   }, []);
+
+  useEscapeToClose(tagFilterOpen, () => setTagFilterOpen(false));
 
   // ESC closes modals (not during upload)
   useEffect(() => {

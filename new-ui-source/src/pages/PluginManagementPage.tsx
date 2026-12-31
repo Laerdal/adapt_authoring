@@ -361,7 +361,8 @@ export default function PluginManagementPage() {
 
   return (
     <>
-      <div className="px-4 py-5 sm:px-6 md:px-8 md:py-6">
+      {/* Extra bottom padding keeps the paginator clear of the floating AI Assistant button */}
+      <div className="px-4 pt-5 pb-24 sm:px-6 md:px-8 md:pt-6">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold leading-tight text-[var(--life-neutral-850)] md:text-3xl">Plugin Management</h1>

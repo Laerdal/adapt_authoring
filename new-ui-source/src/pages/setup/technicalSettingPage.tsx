@@ -18,6 +18,7 @@ import { StylingHelpPanel, type InsertCssRequest } from "../../components/samari
 import { courseScopeLabel, reportStylingOutcome } from "../../api/stylingAssist";
 import { appendBlock, newBlockId, parseBlocks, removeBlock, removeMarkerOnly } from "../../utils/customCssBlocks";
 import { clearDraft, loadDraft, registerDraft } from "../../helpers/draftStore";
+import { useEscapeToClose } from "../../components/common/useEscapeToClose";
 import {
   getConfigRootSchema,
   getCourseRootSchema,
@@ -246,6 +247,8 @@ function TsDropdown({ label, hint, value, options, onChange }: {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
+
+  useEscapeToClose(open, () => setOpen(false), btnRef);
 
   return (
     <div className="flex flex-col gap-1.5">

@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { createBrowserRouter, Navigate, RouterProvider, useRouteError } from 'react-router-dom'
+import { createBrowserRouter, isRouteErrorResponse, Navigate, RouterProvider, useRouteError } from 'react-router-dom'
 import RootLayout from './components/layout/RootLayout'
 import DashboardLayout from './components/layout/DashboardLayout'
 import HomePage from './pages/HomePage'
@@ -21,22 +21,34 @@ const TemplateManagementPage = lazy(() => import('./pages/TemplateManagementPage
 const PluginManagementPage = lazy(() => import('./pages/PluginManagementPage'))
 // PERF-GUARD:END lazy-routes
 
+// The course list lives at the app's /dashboard route. Build the address from the
+// app base so it works wherever the app is mounted (a hard-coded "/new/" is not a
+// route, so it just re-rendered this error view on deployed environments).
+const DASHBOARD_HREF = `${import.meta.env.BASE_URL}dashboard`;
+
 function RootRouteError() {
-  const error = useRouteError() as Error | null;
+  const error = useRouteError();
   console.error("Route error caught by ErrorBoundary:", error);
+
+  const isNotFound = isRouteErrorResponse(error) && error.status === 404;
+  const debugDetails = isRouteErrorResponse(error)
+    ? `${error.status} ${error.statusText}`.trim()
+    : (error as Error | null)?.message;
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-[var(--life-neutral-020)] px-4">
       <ErrorDialog
         open
-        title="Error"
-        message="An unexpected error occurred while loading this view."
-        debugDetails={error?.message}
+        title={isNotFound ? "Page not found" : "Error"}
+        message={isNotFound
+          ? "This page could not be found. It may have been moved or the address may be wrong."
+          : "An unexpected error occurred while loading this view."}
+        debugDetails={isNotFound ? undefined : debugDetails}
         primaryLabel="Reload page"
         secondaryLabel="Back to courses"
         onPrimary={() => window.location.reload()}
-        onSecondary={() => { window.location.href = "/new/"; }}
-        onClose={() => { window.location.href = "/new/"; }}
+        onSecondary={() => { window.location.href = DASHBOARD_HREF; }}
+        onClose={() => { window.location.href = DASHBOARD_HREF; }}
       />
     </div>
   );

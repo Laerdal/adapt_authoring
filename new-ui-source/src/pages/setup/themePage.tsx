@@ -6,6 +6,7 @@ import ConfirmDialog from "../../components/common/ConfirmDialog";
 import InfoIcon, { InfoFieldLabel } from "../../components/common/InfoIcon";
 import { SaveChangesButton } from "./SaveChangesButton";
 import { SaveStatusToast } from "./SaveStatusToast";
+import ErrorDialog from "../../components/common/ErrorDialog";
 import { UnsavedChangesModal } from "./unsavedChangesModal";
 import { useUnsavedChangesNavigationGuard } from "./useUnsavedChangesNavigationGuard";
 import { ON_SCREEN_CLASS_OPTIONS, getOnScreenClassLabel } from "../../helpers/onScreenSettings";
@@ -502,7 +503,7 @@ function CustomThemeEditor({ onBack }: { onBack: () => void }) {
               ] as { key: keyof typeof componentConfig; label: string }[]
             ).map(({ key, label }) => (
               <label key={key} className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group">
-                <span className="contents" onClick={() => toggleConfig(key)}><CheckboxIndicator checked={!!(componentConfig[key])} /></span>
+                <input type="checkbox" checked={!!(componentConfig[key])} onChange={() => toggleConfig(key)} aria-label={label} className="sr-only peer" /><CheckboxIndicator checked={!!(componentConfig[key])} />
                 <span className="text-xs text-[var(--life-neutral-700)] leading-snug">{label}</span>
               </label>
             ))}
@@ -2401,6 +2402,7 @@ export default function SelectThemePage({ initialThemeName, initialThemeVariable
     // <div className="max-w-3xl w-full px-6 py-6">
     <div className="flex flex-col h-full w-full bg-[var(--life-neutral-020)] font-[var(--font-family-primary)]">
       <SaveStatusToast toast={saveSuccess ? { type: "success", message: "Changes saved successfully" } : null} onDismiss={() => setSaveSuccess(false)} />
+      <ErrorDialog open={!!saveError} title="Couldn't save" message={saveError ?? ""} onClose={() => setSaveError(null)} />
       <div className="shrink-0 px-6 py-5 bg-white border-b border-[var(--life-neutral-100)] flex items-center gap-4">
         <div>
           <h2 className="text-xl font-bold text-[var(--life-base-black)] m-0">Theme</h2>

@@ -562,7 +562,7 @@ function LrCheckList<T extends string>({
             key={value}
             className="flex items-start gap-3 py-2 px-2 rounded-lg cursor-pointer group"
           >
-            <span className="contents" onClick={() => toggle(value)}><CheckboxIndicator checked={!!(checked)} /></span>
+            <input type="checkbox" checked={!!(checked)} onChange={() => toggle(value)} aria-label={label} className="sr-only peer" /><CheckboxIndicator checked={!!(checked)} />
             <span className="text-sm text-[var(--life-neutral-700)] leading-snug">
               {label}
               {help && <span className="block mt-1"><LrHelp>{help}</LrHelp></span>}
