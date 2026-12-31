@@ -17,7 +17,7 @@ server.post('/importsourcecheck', function (request, response, next) {
     plugin.importsourcecheck(request, function (error, importData) {
       if (error) {
         logger.log('error', error);
-        return response.status(500).send({ body: error.message });
+        return response.status(error.httpStatus || 500).send({ body: error.message });
       }
       return response.status(200).send(importData);
     });

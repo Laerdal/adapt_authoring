@@ -203,7 +203,9 @@ function ImportSourceCheck(req, done) {
         
         // Only error if user-specified folders are missing (not default ones)
         if (assetFolderError && cleanFormAssetDirs.length > 0) {
-          var folderError = 'Cannot find asset folder/s ' + missingFolders.toString() + ' in framework import.';
+          var folderError = new Error('Cannot find asset folder(s) ' + missingFolders.join(', ') + ' in the uploaded export. Check the folder names and try again.');
+          // User input problem, not a server failure: let the route answer with a 4xx
+          folderError.httpStatus = 400;
           return cb(folderError);
         }
         
